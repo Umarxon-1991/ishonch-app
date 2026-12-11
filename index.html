@@ -6,7 +6,7 @@
 <title>Ishonch telefon</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--ink:#1C1A17;--gold:#D9A93E;--gold-d:#8A6212;--cream:#F5F2EC;--mut:#6B655C;--mut2:#B5AC9C;--line:#ECE6DA;--line2:#E3DDD1;--card:#FFFFFF;--dark2:#2A2723;
 --ok:#4A6B3A;--ok-bg:#E7ECDD;--ok-dk:#A9C48F;--bad:#9A3F28;--bad-bg:#F3E1D8;--bad-dk:#D49A84;--warn-bg:#FBEBD3;--warn:#8A4B0B;--blue:#1F4E8C;--blue-bg:#E4ECF7}
@@ -1069,8 +1069,18 @@ async function reload(quiet) {
   if (old && old.nasiya && old.nasiya.summary && d.nasiya) { d.nasiya.summary = old.nasiya.summary; d.nasiya.moves = old.nasiya.moves.length >= d.nasiya.moves.length ? old.nasiya.moves : d.nasiya.moves; }
   if (old && old.qarzlarim) d.qarzlarim = old.qarzlarim;
   S.d = d;
+  saveCache();
   loadDebts();
   return d;
+}
+// Oxirgi ma'lumotni telefonda saqlab qo'yamiz: keyingi ochilishda ekran darhol chiqadi
+const CKEY = 'snap_' + ((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'x');
+function saveCache() { try { localStorage.setItem(CKEY, JSON.stringify(S.d)); } catch (e) {} }
+function readCache() { try { return JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch (e) { return null; } }
+function syncBadge(on) {
+  let el = $('sync');
+  if (on && !el) { el = document.createElement('div'); el.id = 'sync'; el.style.cssText = 'position:fixed;top:8px;right:10px;z-index:30;background:#1C1A17;color:#D9A93E;font-size:11px;font-weight:800;padding:6px 10px;border-radius:999px;display:flex;gap:6px;align-items:center'; el.innerHTML = '<span class="spin" style="width:12px;height:12px;border-width:2px"></span>yangilanmoqda'; document.body.appendChild(el); }
+  if (!on && el) el.remove();
 }
 const LIVE = ['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor'];
 function safeRender() {
@@ -1083,6 +1093,7 @@ async function loadDebts() {
     if (r.nasiya && S.d.nasiya) S.d.nasiya = r.nasiya;
     if (r.qarzlarim) S.d.qarzlarim = r.qarzlarim;
     S.debtsLoaded = true;
+    saveCache();
     safeRender();
   } catch (e) {}
 }
@@ -1094,10 +1105,18 @@ async function start() {
     $('app').innerHTML = `<div class="center"><div class="logo" style="width:64px;height:64px">IT</div><div class="h1">Ishonch telefon</div><div class="sub">Bu ilova faqat Telegram ichida ishlaydi. Botni oching va “Ilovani ochish” tugmasini bosing.</div></div>`;
     return;
   }
+  const cached = readCache();
+  const showCached = cached && cached.me && !(cached.hasPin && !S.pin);
+  if (showCached) { S.d = cached; render(); syncBadge(true); }
   try {
     await reload(true);
-    render();
+    syncBadge(false);
+    if (showCached) safeRender(); else render();
   } catch (e) {
+    syncBadge(false);
+    if (showCached && !['OWNER_PIN', 'NEED_PIN', 'BLOCKED', 'NO_OWNER', 'BAD_TG'].includes(e.code)) { toast(e.error || 'Aloqa yo‘q — oxirgi saqlangan ma’lumot ko‘rsatilmoqda', true); return; }
+    try { localStorage.removeItem(CKEY); } catch (x) {}
+    S.d = null; $('nav').style.display = 'none';
     if (e.code === 'OWNER_PIN') {
       pinScreen('PIN kodingiz', e.error === 'PIN noto‘g‘ri' ? 'PIN noto‘g‘ri, qayta kiriting' : 'Ilovaga kirish uchun PIN kiriting', (v) => { S.pin = v; sessionStorage.setItem('pin', v); start(); });
     } else if (e.code === 'NEED_PIN') {
