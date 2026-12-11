@@ -1093,6 +1093,8 @@ async function reload(quiet) {
 // Oxirgi ma'lumotni telefonda saqlab qo'yamiz: keyingi ochilishda ekran darhol chiqadi
 const CKEY = 'snap_' + ((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'x');
 function saveCache() { try { localStorage.setItem(CKEY, JSON.stringify(S.d)); } catch (e) {} }
+const PKEY = 'ph_' + CKEY;
+async function pinHash(v) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(CKEY + ':' + v)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
 function readCache() { try { return JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch (e) { return null; } }
 function syncBadge(on) {
   let el = $('sync');
@@ -1123,16 +1125,25 @@ async function start() {
     return;
   }
   const cached = readCache();
+  if (cached && cached.me && cached.hasPin && !S.pin && localStorage.getItem(PKEY)) {
+    // PIN darhol so'raladi (serverni kutmasdan); to'g'ri bo'lsa saqlangan ma'lumot darhol ko'rinadi
+    pinScreen('PIN kodingiz', 'Ilovaga kirish uchun PIN kiriting', async (v) => {
+      if (await pinHash(v) === localStorage.getItem(PKEY)) { S.pin = v; sessionStorage.setItem('pin', v); start(); }
+      else { try { localStorage.removeItem(CKEY); localStorage.removeItem(PKEY); } catch (x) {} S.pin = v; sessionStorage.setItem('pin', v); start(); } // serverda tekshiriladi
+    });
+    return;
+  }
   const showCached = cached && cached.me && !(cached.hasPin && !S.pin);
   if (showCached) { S.d = cached; render(); syncBadge(true); }
   try {
     await reload(true);
     syncBadge(false);
+    try { if (S.d && S.d.hasPin && S.pin) localStorage.setItem(PKEY, await pinHash(S.pin)); else localStorage.removeItem(PKEY); } catch (x) {}
     if (showCached) safeRender(); else render();
   } catch (e) {
     syncBadge(false);
     if (showCached && !['OWNER_PIN', 'NEED_PIN', 'BLOCKED', 'NO_OWNER', 'BAD_TG'].includes(e.code)) { toast(e.error || 'Aloqa yo‘q — oxirgi saqlangan ma’lumot ko‘rsatilmoqda', true); return; }
-    try { localStorage.removeItem(CKEY); } catch (x) {}
+    try { localStorage.removeItem(CKEY); localStorage.removeItem(PKEY); } catch (x) {}
     S.d = null; $('nav').style.display = 'none';
     if (e.code === 'OWNER_PIN') {
       pinScreen('PIN kodingiz', e.error === 'PIN noto‘g‘ri' ? 'PIN noto‘g‘ri, qayta kiriting' : 'Ilovaga kirish uchun PIN kiriting', (v) => { S.pin = v; sessionStorage.setItem('pin', v); start(); });
