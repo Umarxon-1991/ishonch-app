@@ -381,7 +381,7 @@ SCREENS.home = function () {
   <div class="dark"><div class="row between"><span class="sub">Bugungi sof foyda</span>${curToggle(true)}</div>
     <div class="big ${pnCls(net.u)}">${profitStr(net.u, net.z)}</div>
     ${st.exp.length ? `<div class="tiny">Foyda ${profitStr(st.profUsd, st.profUzs)} − xarajat ${profitStr(st.expUsd, st.expUzs)}</div>` : ''}
-    <div class="row" style="gap:8px"><div class="tile"><div class="l">Sotildi</div><div class="v">${st.sold.length} dona</div></div><div class="tile"><div class="l">Olindi</div><div class="v">${st.bought.length} dona</div></div><button class="tile" onclick="go('ombor')"><div class="l">Omborda ›</div><div class="v" style="color:var(--gold)">${inStock} dona</div></button></div>
+    <div class="row" style="gap:8px"><button class="tile" onclick="go('kunlik',{kind:'Sotildi'})"><div class="l">Sotildi ›</div><div class="v">${st.sold.length} dona</div></button><button class="tile" onclick="go('kunlik',{kind:'Olindi'})"><div class="l">Olindi ›</div><div class="v">${st.bought.length} dona</div></button><button class="tile" onclick="go('ombor')"><div class="l">Omborda ›</div><div class="v" style="color:var(--gold)">${inStock} dona</div></button></div>
   </div>
   ${actionTiles()}
   ${(S.d.staffCount > 0 && pend > 0) ? `<button class="banner" onclick="go('tasdiqlash')"><div class="logo" style="width:36px;height:36px;border-radius:12px">${pend}</div><div class="grow"><div class="h2">Tasdiq kutmoqda</div><div class="tiny" style="color:#6B4C0E">Shogirdlar kiritgan yozuvlar</div></div>${ICON.chev}</button>` : ''}
@@ -398,6 +398,14 @@ function todayRecords(a, b) {
   (S.d.xarajat || []).filter(x => inRange(x.t, a, b)).forEach(x => out.push({ t: x.t, kind: 'Xarajat', cls: 'b-exp', title: x.type, meta: x.note || '', sum: money(x.sum, x.cur) }));
   return out.sort((x, y) => y.t - x.t);
 }
+// Bugun sotilgan / olingan telefonlar ro'yxati (bosh ekrandagi tugmalardan)
+SCREENS.kunlik = function (p) {
+  const list = todayRecords().filter(r => r.kind === p.kind);
+  const sale = p.kind === 'Sotildi';
+  return `${header(sale ? 'Bugun sotilganlar' : 'Bugun olinganlar', list.length + ' ta · ' + longDate(today()))}
+  <div class="col">${list.length ? list.map(recordRow).join('') : `<div class="empty">Bugun hali ${sale ? 'sotilmagan' : 'olinmagan'}</div>`}</div>
+  ${list.length ? `<div class="tiny" style="text-align:center">Telefonni bossangiz tarixi ochiladi${sale ? ', u yerdan chekni ham qayta chiqarasiz' : ''}.</div>` : ''}`;
+};
 function recordRow(r) {
   const click = r.imei ? `onclick="go('tarix',{imei:'${esc(r.imei)}'})"` : '';
   return `<button class="item" ${click}><span class="badge ${r.cls}">${r.kind}</span><div class="grow"><div class="t">${esc(r.title)}</div><div class="m">${esc([r.meta, r.t ? hm(r.t) : ''].filter(Boolean).join(' · '))}</div></div><div class="s">${esc(r.sum)}</div></button>`;
