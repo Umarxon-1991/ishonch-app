@@ -50,6 +50,7 @@ a{color:var(--gold-d)}
 .chip{border:1px solid var(--line2);background:#fff;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700;white-space:nowrap;color:var(--ink)}
 .chip.on{background:var(--ink);color:var(--gold);border-color:var(--ink)}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--mut)}
+.telbox{display:flex;align-items:center;border:1px solid var(--line2);background:#fff;border-radius:14px;min-height:48px;overflow:hidden}.telbox span{padding:0 4px 0 14px;font-weight:700;color:var(--mut)}.telbox input{flex:1;border:0;outline:none;padding:12px 14px 12px 4px;background:none;font-size:16px;letter-spacing:.5px;min-width:0}.telbox.bad{border-color:var(--bad)}
 .inp{width:100%;border:1px solid var(--line2);background:#fff;border-radius:14px;padding:12px 14px;min-height:48px;outline:none}
 .inp:focus{border-color:var(--gold)}
 .inp.big{font-size:22px;font-weight:800}
@@ -128,7 +129,17 @@ const WD = ['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','S
 const MO = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 const longDate = (key) => { const d = new Date(key + 'T12:00:00Z'); return WD[d.getUTCDay()] + ', ' + d.getUTCDate() + '-' + MO[d.getUTCMonth()]; };
 const imeiPretty = (i) => { i = String(i || ''); return i.length === 15 ? [i.slice(0,2), i.slice(2,6), i.slice(6,8), i.slice(8,12), i.slice(12)].join(' ') : i; };
-const telPretty = (t) => { t = String(t || ''); return t.length === 9 ? t.slice(0,2) + ' ' + t.slice(2,5) + ' ' + t.slice(5,7) + ' ' + t.slice(7) : t; };
+const telPretty = (t) => { t = String(t || ''); return t.length === 9 ? '+998 ' + t.slice(0,2) + ' ' + t.slice(2,5) + ' ' + t.slice(5,7) + ' ' + t.slice(7) : t; };
+// Telefon maydoni: +998 doimiy, faqat 9 ta raqam, "90 123 45 67" ko'rinishida
+function telFmtInput(el) {
+  let d = String(el.value || '').replace(/\D/g, '');
+  if (d.length > 9 && d.indexOf('998') === 0) d = d.slice(3);
+  d = d.slice(0, 9);
+  const parts = [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean);
+  el.value = parts.join(' ');
+  const w = el.closest('.telbox'); if (w) w.classList.toggle('bad', d.length > 0 && d.length < 9);
+}
+const telInput = (id, val) => `<div class="telbox"><span>+998</span><input id="${id}" inputmode="numeric" autocomplete="off" placeholder="90 123 45 67" maxlength="12" value="${esc(val || '')}" oninput="telFmtInput(this)"></div>`;
 const initials = (s) => String(s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const isOwner = () => S.d && S.d.me.role === 'owner';
 const can = (p) => isOwner() || (S.d && S.d.me.perms && S.d.me.perms[p]);
@@ -341,7 +352,7 @@ function closeSheet() { const el = $('sheetbg'); if (el) el.remove(); if (tg && 
 function callSheet(name, tel) {
   tel = digits(tel);
   if (!tel) return;
-  openSheet(`<div class="center" style="min-height:0;gap:6px"><div class="logo" style="width:56px;height:56px">${esc(initials(name))}</div><div class="h2">${esc(name)}</div><div style="font-size:22px;font-weight:800">+998 ${esc(telPretty(tel))}</div></div>
+  openSheet(`<div class="center" style="min-height:0;gap:6px"><div class="logo" style="width:56px;height:56px">${esc(initials(name))}</div><div class="h2">${esc(name)}</div><div style="font-size:22px;font-weight:800">${esc(telPretty(tel))}</div></div>
     <a class="btn gold" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none" href="tel:+998${tel}" onclick="setTimeout(closeSheet,300)">${ICON.phone} Qo‘ng‘iroq qilish</a>
     <button class="btn ghost" onclick="closeSheet()">Bekor qilish</button>`);
 }
@@ -464,8 +475,8 @@ SCREENS.sotdim = function (p) {
   <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
   <label class="f">Sotilgan narxi<input id="price" class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so‘m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value;updProfit()"></label>
   ${canCost() ? `<div class="row between card" style="padding:10px 14px"><span id="prof" class="h2">Sof foyda: —</span>${curToggle(false)}</div>` : ''}
-  <div class="col"><div class="tiny" style="font-weight:700">Mijoz <span style="font-weight:500">· nasiyada majburiy</span></div>${clientPicker()}</div>
-  <button class="setrow card" style="padding:12px 14px" onclick="S.f.nas=!S.f.nas;render()"><div class="grow h2">Nasiyaga sotildi</div><span class="switch ${f.nas ? 'on' : ''}"></span></button>
+  <div class="col"><div class="tiny" style="font-weight:700">Mijoz <span style="font-weight:500">· nasiyada majburiy</span></div>${clientPicker(true)}</div>
+  <button class="setrow card" style="padding:12px 14px" onclick="S.f.nas=!S.f.nas;if(S.f.nas&&S.f.client&&S.f.client.noSave)S.f.client.noSave=false;render()"><div class="grow h2">Nasiyaga sotildi</div><span class="switch ${f.nas ? 'on' : ''}"></span></button>
   ${f.nas ? `<div class="card col">
     <label class="f">Hozir berdi<input id="down" class="inp" inputmode="decimal" placeholder="0" value="${esc(f.down || '')}" oninput="fmtMoneyInput(this);S.f.down=this.value;updRest()"></label>
     <label class="f">To‘lov muddati<input class="inp" type="date" min="${today()}" value="${f.due || ''}" onchange="S.f.due=this.value"></label>
@@ -521,15 +532,16 @@ function updRest() {
 }
 
 // Mijoz tanlash (Mijozlar varag'idan yoki yangi)
-function clientPicker() {
-  const f = S.f;
+function clientPicker(optional) {
+  const f = S.f; const canSkip = optional && !f.nas;
   if (f.client) {
     const c = f.client;
-    return `<div class="item sel"><div class="logo" style="width:36px;height:36px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : ''} · ${c.id ? 'ro‘yxatdan' : 'yangi mijoz'}</div></div><a onclick="S.f.client=null;render()" style="font-size:13px;font-weight:700">O‘zgartirish</a></div>`;
+    return `<div class="item sel"><div class="logo" style="width:36px;height:36px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) + ' · ' : ''}${c.id ? 'ro‘yxatdan' : c.noSave ? 'ro‘yxatga qo‘shilmaydi' : 'yangi mijoz, ro‘yxatga qo‘shiladi'}</div></div><a onclick="S.f.client=null;render()" style="font-size:13px;font-weight:700">O‘zgartirish</a></div>`;
   }
   if (f.newClient) {
-    return `<div class="card col"><input id="cn" class="inp" placeholder="Ism" autocomplete="off"><input id="ct" class="inp" inputmode="tel" placeholder="Telefon: 90 123 45 67" autocomplete="off">
-    <div class="row"><button class="btn sm ghost" onclick="S.f.newClient=false;render()">Bekor</button><button class="btn sm" onclick="addNewClient()">Qo‘shish</button></div></div>`;
+    return `<div class="card col"><input id="cn" class="inp" placeholder="Ism" autocomplete="off">${telInput('ct')}
+    ${canSkip ? `<button class="setrow" style="padding:6px 2px" onclick="S.f.saveClient=!(S.f.saveClient!==false);this.querySelector('.switch').classList.toggle('on',S.f.saveClient)"><div class="grow h2" style="font-size:14px">Mijozlar ro‘yxatiga qo‘shish</div><span class="switch ${f.saveClient !== false ? 'on' : ''}"></span></button>` : (optional ? '<div class="tiny">Nasiyada mijoz ro‘yxatga albatta qo‘shiladi (qarzni kuzatish uchun).</div>' : '')}
+    <div class="row"><button class="btn sm ghost" onclick="S.f.newClient=false;render()">Bekor</button><button class="btn sm" onclick="addNewClient(${canSkip ? 'true' : 'false'})">Tayyor</button></div></div>`;
   }
   return `<div class="row"><input id="cq" class="inp grow" placeholder="Ism yoki telefon bo‘yicha qidirish" autocomplete="off" oninput="S.f.cq=this.value;searchClients()" value="${esc(f.cq || '')}"><button class="pill" style="min-height:48px" onclick="S.f.newClient=true;render()">+ Yangi</button></div><div id="cres" class="col"></div>`;
 }
@@ -541,17 +553,17 @@ function searchClients() {
   S.f.cres = list;
   el.innerHTML = list.length ? list.map((c, i) => `<button class="item" onclick="S.f.client=S.f.cres[${i}];render()"><div class="logo" style="width:34px;height:34px;border-radius:11px;font-size:12px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${esc(telPretty(c.tel))}</div></div></button>`).join('') : '<div class="hint">Topilmadi. “+ Yangi” bilan qo‘shing.</div>';
 }
-function addNewClient() {
+function addNewClient(canSkip) {
   const name = $('cn').value.trim(); let tel = digits($('ct').value);
   if (tel.length === 12 && tel.indexOf('998') === 0) tel = tel.slice(3);
   if (!name) return toast('Ismni yozing', true);
-  if (tel && tel.length !== 9) return toast('Telefon 9 xonali bo‘lsin (90 123 45 67)', true);
+  if (tel && tel.length !== 9) return toast('Telefon raqami to‘liq emas: +998 dan keyin 9 ta raqam (90 123 45 67)', true);
   const same = tel && S.d.clients.find(c => c.tel === tel);
-  S.f.client = same || { name, tel };
+  S.f.client = same || { name, tel, noSave: !!canSkip && S.f.saveClient === false };
   if (same) toast('Bu raqam ro‘yxatda bor: ' + same.name);
   S.f.newClient = false; render();
 }
-const clientSpec = (c) => c ? (c.id ? { id: c.id, name: c.name } : { name: c.name, tel: c.tel }) : null;
+const clientSpec = (c) => c ? (c.id ? { id: c.id, name: c.name } : { name: c.name, tel: c.tel, noSave: !!c.noSave }) : null;
 
 async function saveSale() {
   const f = S.f; const price = numVal(f.price);
@@ -660,7 +672,7 @@ SCREENS.oldim = function () {
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
   <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
   <label class="f">Olingan narxi<input class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so‘m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value"></label>
-  <div class="col"><div class="tiny" style="font-weight:700">Kimdan olindi? <span style="font-weight:500">· mijozlardan tanlang yoki + Yangi</span></div>${clientPicker()}</div>
+  <div class="col"><div class="tiny" style="font-weight:700">Kimdan olindi? <span style="font-weight:500">· ixtiyoriy</span></div>${clientPicker(true)}</div>
   <label class="f">Izoh (ixtiyoriy)<input class="inp" autocomplete="off" value="${esc(f.note || '')}" oninput="S.f.note=this.value"></label>
   <div class="tiny">${r ? 'Kurs ($1 = ' + fmt(r) + ') yozuvga qotiriladi, tannarx jadvalda o‘zi hisoblanadi.' : ''}</div>
   <button class="btn" onclick="saveBuy()">Omborga qo‘shish</button>`;
