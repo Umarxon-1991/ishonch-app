@@ -392,10 +392,10 @@ SCREENS.home = function () {
 function todayRecords(a, b) {
   a = a || today(); b = b || a;
   const out = [];
-  S.d.sotilgan.filter(s => inRange(s.t, a, b)).forEach(s => out.push({ t: s.t, kind: 'Sotildi', cls: 'b-sale', title: (s.brand + ' ' + s.model).trim() || 'IMEI ' + s.imei, meta: 'IMEI …' + s.imei.slice(-4) + (s.to ? ' · ' + s.to : '') + (s.rate ? ' · kurs ' + fmt(s.rate) : ''), sum: money(s.price, s.cur), imei: s.imei }));
-  S.d.olingan.filter(o => inRange(o.t, a, b)).forEach(o => out.push({ t: o.t, kind: 'Olindi', cls: 'b-buy', title: o.brand + ' ' + o.model, meta: 'IMEI …' + o.imei.slice(-4) + (o.from ? ' · ' + o.from : '') + ' · ' + o.cond, sum: o.price != null ? money(o.price, o.cur) : '', imei: o.imei }));
-  if (S.d.nasiya) S.d.nasiya.moves.filter(m => inRange(m.t, a, b)).forEach(m => out.push({ t: m.t, kind: 'Nasiya', cls: 'b-nas', title: m.label.split(' · ')[0], meta: m.amal, sum: money(m.sum, m.cur) }));
-  (S.d.xarajat || []).filter(x => inRange(x.t, a, b)).forEach(x => out.push({ t: x.t, kind: 'Xarajat', cls: 'b-exp', title: x.type, meta: x.note || '', sum: money(x.sum, x.cur) }));
+  S.d.sotilgan.filter(s => inRange(s.t, a, b)).forEach(s => out.push({ t: s.t, kind: 'Sotildi', cls: 'b-sale', title: (s.brand + ' ' + s.model).trim() || 'IMEI ' + s.imei, meta: 'IMEI …' + s.imei.slice(-4) + (s.to ? ' · ' + s.to : '') + (s.rate ? ' · kurs ' + fmt(s.rate) : ''), sum: money(s.price, s.cur), imei: s.imei, r: s.r }));
+  S.d.olingan.filter(o => inRange(o.t, a, b)).forEach(o => out.push({ t: o.t, kind: 'Olindi', cls: 'b-buy', title: o.brand + ' ' + o.model, meta: 'IMEI …' + o.imei.slice(-4) + (o.from ? ' · ' + o.from : '') + ' · ' + o.cond, sum: o.price != null ? money(o.price, o.cur) : '', imei: o.imei, r: o.r }));
+  if (S.d.nasiya) S.d.nasiya.moves.filter(m => inRange(m.t, a, b)).forEach(m => out.push({ t: m.t, kind: 'Nasiya', cls: 'b-nas', title: m.label.split(' · ')[0], meta: m.amal, sum: money(m.sum, m.cur), r: m.r }));
+  (S.d.xarajat || []).filter(x => inRange(x.t, a, b)).forEach(x => out.push({ t: x.t, kind: 'Xarajat', cls: 'b-exp', title: x.type, meta: x.note || '', sum: money(x.sum, x.cur), r: x.r }));
   return out.sort((x, y) => y.t - x.t);
 }
 // Bugun sotilgan / olingan telefonlar ro'yxati (bosh ekrandagi tugmalardan)
@@ -407,11 +407,131 @@ SCREENS.kunlik = function (p) {
   const rows = one ? list : list.map(r => Object.assign({}, r, { meta: [dm(r.t), r.meta].filter(Boolean).join(' · ') }));
   return `${header(when + ' ' + (sale ? 'sotilganlar' : 'olinganlar'), list.length + ' ta' + (a === today() && one ? ' · ' + longDate(today()) : ''))}
   <div class="col">${rows.length ? rows.map(recordRow).join('') : `<div class="empty">Bu davrda ${sale ? 'sotuv' : 'xarid'} yo'q</div>`}</div>
-  ${list.length ? `<div class="tiny" style="text-align:center">Telefonni bossangiz tarixi ochiladi${sale ? ', u yerdan chekni ham qayta chiqarasiz' : ''}.</div>` : ''}`;
+  ${list.length ? `<div class="tiny" style="text-align:center">${isOwner() ? 'Yozuvni bossangiz: telefon tarixi, tahrirlash yoki o\'chirish' : 'Telefonni bossangiz tarixi ochiladi'}${sale ? '. Chekni tarixdan qayta chiqarasiz' : ''}.</div>` : ''}`;
 };
 function recordRow(r) {
-  const click = r.imei ? `onclick="go('tarix',{imei:'${esc(r.imei)}'})"` : '';
+  const rk = KIND_REC[r.kind];
+  const click = isOwner() && r.r && rk ? `onclick="recMenu('${rk}',${r.r},${r.t})"` : r.imei ? `onclick="go('tarix',{imei:'${esc(r.imei)}'})"` : '';
   return `<button class="item" ${click}><span class="badge ${r.cls}">${r.kind}</span><div class="grow"><div class="t">${esc(r.title)}</div><div class="m">${esc([r.meta, r.t ? hm(r.t) : ''].filter(Boolean).join(' · '))}</div></div><div class="s">${esc(r.sum)}</div></button>`;
+}
+
+// ───────────── Yozuvni tahrirlash / o'chirish (faqat egasi) ─────────────
+const REC_NAME = { olingan: 'Xarid', sotilgan: 'Sotuv', nasiya: 'Nasiya', qarz: 'Qarzlarim', xarajat: 'Xarajat', kurs: 'Kurs' };
+const KIND_REC = { Sotildi: 'sotilgan', Olindi: 'olingan', Nasiya: 'nasiya', Xarajat: 'xarajat' };
+function recSrc(kind) {
+  return ({ olingan: S.d.olingan, sotilgan: S.d.sotilgan, nasiya: S.d.nasiya && S.d.nasiya.moves, qarz: S.d.qarzlarim && S.d.qarzlarim.moves, xarajat: S.d.xarajat })[kind] || [];
+}
+function recFind(kind, r, t) { return recSrc(kind).find(x => x.r === r && x.t === t); }
+function recClick(kind, x) { return isOwner() && x && x.r ? `onclick="event.stopPropagation();recMenu('${kind}',${x.r},${x.t})" role="button" tabindex="0"` : ''; }
+function recLabel(kind, x) {
+  if (kind === 'olingan') return [(x.brand + ' ' + x.model).trim(), 'IMEI …' + String(x.imei).slice(-4), x.price != null ? money(x.price, x.cur) : ''];
+  if (kind === 'sotilgan') return [(x.brand + ' ' + x.model).trim() || 'Sotuv', 'IMEI …' + String(x.imei).slice(-4) + (x.to ? ' · ' + x.to : ''), money(x.price, x.cur)];
+  if (kind === 'nasiya' || kind === 'qarz') return [x.label.split(' · ')[0], x.amal, money(x.sum, x.cur)];
+  return [x.type, x.note || '', money(x.sum, x.cur)];
+}
+function recMenu(kind, r, t, noHist) {
+  const x = recFind(kind, r, t);
+  if (!x) return toast('Yozuv topilmadi. Ilovani yangilang.', true);
+  const L = recLabel(kind, x);
+  const sold = kind === 'olingan' && x.status === 'Sotildi';
+  openSheet(`<div class="row"><span class="badge b-gray">${REC_NAME[kind]}</span><div class="grow"><div class="h2">${esc(L[0])}</div><div class="tiny">${esc(L[1])}</div></div><div class="h2">${esc(L[2])}</div></div>
+    <div class="tiny">${dmy(x.t)}${hm(x.t) !== '00:00' ? ' ' + hm(x.t) : ''}${x.rate ? ' · kurs ' + fmt(x.rate) : ''}</div>
+    ${x.imei && !noHist ? `<button class="btn ghost" onclick="closeSheet();go('tarix',{imei:'${esc(x.imei)}'})">Telefon tarixi</button>` : ''}
+    <button class="btn gold" onclick="recEditSheet('${kind}',${r},${t})">✎ Tahrirlash</button>
+    ${sold ? '<div class="tiny">Bu telefon sotilgan. Xaridni o\'chirish uchun avval uning sotuvini o\'chiring.</div>' : `<button class="btn red" onclick="recDel('${kind}',${r},${t})">O'chirish</button>`}
+    ${kind === 'sotilgan' ? '<div class="tiny">Sotuv o\'chirilsa, telefon omborga qaytadi. Nasiyaga sotilgan bo\'lsa, uning qarzi ham o\'chadi.</div>' : ''}
+    <div class="tiny">O'chirilgan yozuvni Sozlamalar → O'zgarishlar tarixi'dan tiklash mumkin.</div>`);
+}
+const segHtml = (id, opts, val) => `<div class="seg" id="${id}" data-v="${esc(val)}">${opts.map(o => `<button class="${o[0] === val ? 'on' : ''}" onclick="segPick(this,'${esc(o[0])}')">${esc(o[1])}</button>`).join('')}</div>`;
+function segPick(b, v) { const p = b.parentNode; p.dataset.v = v; Array.from(p.children).forEach(c => c.classList.toggle('on', c === b)); }
+const fIn = (id, label, val, extra) => `<label class="f">${label}<input id="${id}" class="inp" autocomplete="off" value="${esc(val == null ? '' : val)}" ${extra || ''}></label>`;
+const fMoney = (val) => fIn('e_sum', 'Summa', val ? fmt(val) : '', 'inputmode="decimal" oninput="fmtMoneyInput(this)"');
+const fCur = (val) => `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div>${segHtml('e_cur', [['USD', 'USD'], ['SUM', 'SUM']], val || 'USD')}</div>`;
+const fTel = (val) => fIn('e_tel', 'Telefon (+998)', val ? telPretty(val) : '', 'inputmode="numeric" placeholder="90 123 45 67"');
+function recEditSheet(kind, r, t) {
+  const x = recFind(kind, r, t);
+  if (!x) return toast('Yozuv topilmadi. Ilovani yangilang.', true);
+  let body = '';
+  if (kind === 'olingan') {
+    const sold = x.status === 'Sotildi';
+    body = `<label class="f">Brend<select id="e_brand" class="inp">${Array.from(new Set((S.d.brands || []).concat([x.brand]))).filter(Boolean).map(b => `<option ${b === x.brand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+      ${fIn('e_model', 'Model', x.model)}
+      ${fIn('e_imei', 'IMEI', x.imei, 'inputmode="numeric" maxlength="15"' + (sold ? ' disabled' : ''))}
+      ${fIn('e_imei2', 'IMEI 2 (ixtiyoriy)', x.imei2, 'inputmode="numeric" maxlength="15"')}
+      <div class="col"><div class="tiny" style="font-weight:700">Holati</div>${segHtml('e_cond', [['A/U', 'A/U'], ['B/U', 'B/U']], x.cond || 'A/U')}</div>
+      ${fCur(x.cur)}${fMoney(x.price)}
+      ${fIn('e_from', 'Kimdan', x.from)}${fTel(x.tel)}${fIn('e_note', 'Izoh', x.note)}`;
+  } else if (kind === 'sotilgan') {
+    body = `${fCur(x.cur)}${fMoney(x.price)}${fIn('e_to', 'Kimga', x.to)}${fTel(x.tel)}`;
+  } else if (kind === 'nasiya' || kind === 'qarz') {
+    const am = kind === 'nasiya' ? ['Qarzga oldi', 'Qarzini berdi', 'Qaytim berildi'] : ['Qarz oldim', 'Qarzni qaytardim'];
+    body = `<div class="tiny">${esc(x.label)}</div>
+      <div class="col"><div class="tiny" style="font-weight:700">Amal</div>${segHtml('e_amal', am.map(a => [a, a]), x.amal)}</div>
+      ${fCur(x.cur)}${fMoney(x.sum)}
+      ${fIn('e_due', 'To\'lov muddati (ixtiyoriy)', x.due ? dk(x.due) : '', 'type="date"')}${fIn('e_note', 'Izoh', x.note)}`;
+  } else {
+    body = `${fIn('e_type', 'Xarajat turi', x.type)}${fCur(x.cur)}${fMoney(x.sum)}${fIn('e_note', 'Izoh', x.note)}`;
+  }
+  openSheet(`<div class="h2">✎ ${REC_NAME[kind]}ni tahrirlash</div><div class="tiny">${dmy(x.t)}${hm(x.t) !== '00:00' ? ' ' + hm(x.t) : ''} · sana va kurs o'zgarmaydi${x.rate ? ' (kurs ' + fmt(x.rate) + ')' : ''}</div>
+    <div class="col" style="max-height:60vh;overflow:auto">${body}</div>
+    <button class="btn gold" onclick="recSave('${kind}',${r},${t})">Saqlash</button>
+    <button class="btn ghost" onclick="closeSheet()">Bekor qilish</button>`);
+}
+async function recSave(kind, r, t) {
+  const v = (id) => { const el = $(id); return el ? (el.dataset.v !== undefined && el.classList.contains('seg') ? el.dataset.v : el.value) : undefined; };
+  const d = {};
+  if ($('e_cur')) { d.cur = v('e_cur'); d.sum = numVal(v('e_sum')); if (!d.sum) return toast('Summani kiriting', true); }
+  if (kind === 'olingan') {
+    Object.assign(d, { brand: v('e_brand'), model: v('e_model').trim(), imei2: digits(v('e_imei2')), cond: v('e_cond'), from: v('e_from').trim(), tel: digits(v('e_tel')), note: v('e_note') });
+    if (!$('e_imei').disabled) d.imei = digits(v('e_imei'));
+    if (d.imei !== undefined && d.imei.length !== 15) return toast('IMEI aniq 15 ta raqam bo\'lishi kerak', true);
+    if (d.imei2 && d.imei2.length !== 15) return toast('IMEI 2 aniq 15 ta raqam bo\'lsin (yoki bo\'sh)', true);
+  } else if (kind === 'sotilgan') { d.to = v('e_to').trim(); d.tel = digits(v('e_tel')); }
+  else if (kind === 'nasiya' || kind === 'qarz') { d.amal = v('e_amal'); d.due = v('e_due') || ''; d.note = v('e_note'); }
+  else { d.type = v('e_type').trim(); d.note = v('e_note'); if (!d.type) return toast('Xarajat turini yozing', true); }
+  if (d.tel !== undefined) { if (d.tel.length === 12 && d.tel.indexOf('998') === 0) d.tel = d.tel.slice(3); if (d.tel && d.tel.length !== 9) return toast('Telefon raqami 9 xonali bo\'lsin', true); }
+  try {
+    const res = await call('editRecord', { kind, r, t, data: d });
+    closeSheet();
+    toast(res.changed ? 'O\'zgartirildi ✅' : 'Hech narsa o\'zgarmadi');
+    if (res.changed) afterRecChange();
+  } catch (e) { toast(e.error, true); }
+}
+async function recDel(kind, r, t) {
+  const b = event && event.target;
+  if (b && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Rostdan o\'chirilsinmi? Yana bosing'; return; }
+  try {
+    const res = await call('delRecord', { kind, r, t });
+    closeSheet();
+    toast(res.deleted > 1 ? 'O\'chirildi (nasiya qarzi bilan birga)' : 'O\'chirildi');
+    afterRecChange();
+  } catch (e) { toast(e.error, true); }
+}
+function afterRecChange() {
+  syncBadge(true);
+  reload(true, true).then(() => { syncBadge(false); render(); }).catch(() => syncBadge(false));
+}
+// ── O'zgarishlar tarixi ──
+SCREENS.jurnal = function () {
+  const f = S.f;
+  if (!f.log) { call('changeLog', {}, true).then(l => { if (cur() === 'jurnal') { S.f.log = l; render(); } }).catch(e => toast(e.error, true)); return `${header('O\'zgarishlar tarixi')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
+  const act = { edit: ['Tahrirlandi', 'b-nas'], del: ['O\'chirildi', 'b-exp'], restore: ['Tiklandi', 'b-sale'] };
+  const val = (v) => v && typeof v === 'object' && v.$d !== undefined ? dmy(v.$d) : (typeof v === 'number' && v > 999 ? fmt(v) : String(v === '' ? '—' : v));
+  return `${header('O\'zgarishlar tarixi', 'Tahrir va o\'chirishlar · oxirgi 200 ta')}
+  <div class="col">${f.log.length ? f.log.map(e => {
+    const ch = e.act === 'edit' && e.before ? Object.keys(e.after).map(c => val(e.before[c]) + ' → ' + val(e.after[c])).join('; ') : '';
+    return `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
+      ${e.act === 'del' ? (e.restored ? '<span class="badge b-gray">Tiklangan</span>' : `<button class="pill" onclick="recRestore('${esc(e.id)}')">Tiklash</button>`) : ''}</div>`;
+  }).join('') : '<div class="empty">Hali o\'zgarish yo\'q</div>'}</div>
+  <div class="tiny">O'chirilgan yozuv tiklansa, o'z sanasi va kursi bilan qaytadi. Nasiyaga sotuv tiklansa, uning qarzi ham qaytadi.</div>`;
+};
+async function recRestore(id) {
+  try {
+    await call('restoreRecord', { id });
+    toast('Tiklandi ✅');
+    S.f.log = null; render();
+    afterRecChange();
+  } catch (e) { toast(e.error, true); }
 }
 
 function shogirdHome() {
@@ -919,7 +1039,7 @@ function debtorSheet(i) {
   ${s.due ? `<div class="tiny">To'lov muddati: ${dmy(s.due)}</div>` : ''}
   ${can('nasiya') && c ? `<div class="row"><button class="btn sm gold" onclick="closeSheet();startForm('nasiyaForm',{amal:'Qarzini berdi',client:clientById('${esc(c.id)}')})">To'lov oldim</button><button class="btn sm" onclick="closeSheet();startForm('nasiyaForm',{amal:'Qarzga oldi',client:clientById('${esc(c.id)}')})">Yana qarz</button></div>` : ''}
   <div class="h2">Harakatlar</div>
-  ${moves.map(m => `<div class="item"><span class="badge ${m.amal === 'Qarzga oldi' ? 'b-exp' : 'b-sale'}">${esc(m.amal)}</span><div class="grow"><div class="m">${dmy(m.t)}${m.note ? ' · ' + esc(m.note) : ''}</div></div><div class="s">${money(m.sum, m.cur)}</div></div>`).join('') || '<div class="empty">Harakat yo\'q</div>'}`);
+  ${moves.map(m => `<div class="item" ${recClick('nasiya', m)}><span class="badge ${m.amal === 'Qarzga oldi' ? 'b-exp' : 'b-sale'}">${esc(m.amal)}</span><div class="grow"><div class="m">${dmy(m.t)}${m.note ? ' · ' + esc(m.note) : ''}</div></div><div class="s">${money(m.sum, m.cur)}</div></div>`).join('') || '<div class="empty">Harakat yo\'q</div>'}`);
 }
 
 // ── Qarzlarim ──
@@ -953,7 +1073,7 @@ function qarzSheet(i) {
   openSheet(`<div class="row"><div class="logo">${esc(initials(name))}</div><div class="grow"><div class="h2">${esc(name)}</div>${telLink(name, digits(s.label.split(' · ')[1] || ''))}</div><div class="h2">${money(s.qoldiq, s.cur)}</div></div>
   ${c ? `<div class="row"><button class="btn sm gold" onclick="closeSheet();startForm('qarzForm',{amal:'Qarzni qaytardim',client:clientById('${esc(c.id)}')})">Qaytardim</button><button class="btn sm" onclick="closeSheet();startForm('qarzForm',{amal:'Qarz oldim',client:clientById('${esc(c.id)}')})">Yana oldim</button></div>` : ''}
   <div class="h2">Harakatlar</div>
-  ${moves.map(m => `<div class="item"><span class="badge ${m.amal === 'Qarz oldim' ? 'b-exp' : 'b-sale'}">${esc(m.amal)}</span><div class="grow"><div class="m">${dmy(m.t)}${m.note ? ' · ' + esc(m.note) : ''}</div></div><div class="s">${money(m.sum, m.cur)}</div></div>`).join('') || '<div class="empty">Harakat yo\'q</div>'}`);
+  ${moves.map(m => `<div class="item" ${recClick('qarz', m)}><span class="badge ${m.amal === 'Qarz oldim' ? 'b-exp' : 'b-sale'}">${esc(m.amal)}</span><div class="grow"><div class="m">${dmy(m.t)}${m.note ? ' · ' + esc(m.note) : ''}</div></div><div class="s">${money(m.sum, m.cur)}</div></div>`).join('') || '<div class="empty">Harakat yo\'q</div>'}`);
 }
 
 // ── Hisobot ──
@@ -987,7 +1107,7 @@ SCREENS.hisobot = function () {
   ${stale.length ? `<button class="banner" onclick="go('ombor',{stale:1})"><div class="grow"><div class="h2">Omborda ${staleDays} kundan ortiq: ${stale.length} ta</div><div class="tiny">${usd(stale.reduce((x, o) => x + (o.costUsd || 0), 0))} pul turibdi</div></div>${ICON.chev}</button>` : ''}
   <div class="h2">Brendlar bo'yicha foyda</div>
   <div class="card col">${bl.length ? bl.map(x => `<div class="col" style="gap:4px"><div class="row between"><span class="h2">${esc(x.k)} <span class="tiny">· ${x.n} ta</span></span><span class="h2 ${pnCls(x.u)}">${profitStr(x.u, x.z)}</span></div><div style="height:6px;background:#EFEBE3;border-radius:9px"><div style="height:6px;border-radius:9px;background:${x.u < 0 ? 'var(--bad-dk)' : 'var(--gold)'};width:${Math.round(Math.abs(x.u) / maxB * 100)}%"></div></div></div>`).join('') : '<div class="empty">Bu davrda sotuv yo\'q</div>'}</div>
-  ${st.exp.length ? `<div class="h2">Xarajatlar</div><div class="col">${st.exp.map(x => `<div class="item"><span class="badge b-exp">Xarajat</span><div class="grow"><div class="t">${esc(x.type)}</div><div class="m">${dmy(x.t)}${x.note ? ' · ' + esc(x.note) : ''}</div></div><div class="s">${money(x.sum, x.cur)}</div></div>`).join('')}</div>` : ''}
+  ${st.exp.length ? `<div class="h2">Xarajatlar</div><div class="col">${st.exp.map(x => `<div class="item" ${recClick('xarajat', x)}><span class="badge b-exp">Xarajat</span><div class="grow"><div class="t">${esc(x.type)}</div><div class="m">${dmy(x.t)}${x.note ? ' · ' + esc(x.note) : ''}</div></div><div class="s">${money(x.sum, x.cur)}</div></div>`).join('')}</div>` : ''}
   <div class="h2">Yozuvlar (${recs.length})</div>
   <div class="col">${recs.slice(0, 150).map(r => recordRow(Object.assign({}, r, { meta: [dm(r.t), r.meta].filter(Boolean).join(' · ') }))).join('') || '<div class="empty">Yozuv yo\'q</div>'}</div>`;
 };
@@ -1024,13 +1144,13 @@ SCREENS.tarix = function (p) {
     const buys = S.d.olingan.filter(o => imeiIs(o, f.imei));
     const sells = S.d.sotilgan.filter(s => s.imei === f.imei); f.sells = sells;
     const ev = [];
-    buys.forEach((o, i) => ev.push({ t: o.t, title: i === 0 ? 'Olindi' : 'Qayta olindi', who: (o.from ? o.from + 'dan · ' : '') + o.cond, tel: o.tel, name: o.from, sum: o.price != null ? money(o.price, o.cur) : '', p: o.note || '', dot: '#1C1A17' }));
-    sells.forEach((s, si) => ev.push({ si, t: s.t, title: 'Sotildi', who: (s.to ? s.to + 'ga' : 'Mijoz ko\'rsatilmagan'), tel: s.tel, name: s.to, sum: money(s.price, s.cur), p: canCost() && s.profUsd != null ? 'foyda ' + (s.pcur && s.pcur.indexOf('so') === 0 ? uzs(s.profUzs) : usd(s.profUsd)) : '', pc: 'var(--ok)', dot: '#D9A93E' }));
+    buys.forEach((o, i) => ev.push({ rk: 'olingan', r: o.r, t: o.t, title: i === 0 ? 'Olindi' : 'Qayta olindi', who: (o.from ? o.from + 'dan · ' : '') + o.cond, tel: o.tel, name: o.from, sum: o.price != null ? money(o.price, o.cur) : '', p: o.note || '', dot: '#1C1A17' }));
+    sells.forEach((s, si) => ev.push({ si, rk: 'sotilgan', r: s.r, t: s.t, title: 'Sotildi', who: (s.to ? s.to + 'ga' : 'Mijoz ko\'rsatilmagan'), tel: s.tel, name: s.to, sum: money(s.price, s.cur), p: canCost() && s.profUsd != null ? 'foyda ' + (s.pcur && s.pcur.indexOf('so') === 0 ? uzs(s.profUzs) : usd(s.profUsd)) : '', pc: 'var(--ok)', dot: '#D9A93E' }));
     ev.sort((x, y) => (x.t || 0) - (y.t || 0));
     const last = buys[buys.length - 1] || {};
     const inStock = buys.some(o => o.status === 'Ombor');
     body = `<div class="card col" style="gap:4px"><div style="font-size:17px;font-weight:800">${esc((last.brand || '') + ' ' + (last.model || ''))}</div><div class="tiny">IMEI ${esc(imeiPretty(f.imei))} · ${ev.length > 2 ? (buys.length) + ' marta aylangan' : ev.length + ' ta harakat'}</div><div><span class="badge ${inStock ? 'b-buy' : 'b-sale'}">${inStock ? 'Omborda' : 'Sotilgan'}</span></div></div>
-    <div class="col" style="gap:0">${ev.map((e, i) => `<div class="tl"><div class="rail"><div class="dot" style="background:${e.dot}"></div>${i < ev.length - 1 ? '<div class="ln"></div>' : ''}</div><div class="grow" style="padding-bottom:16px"><div class="row between"><span class="h2">${e.title}</span><span class="h2">${esc(e.sum)}</span></div><div class="tiny">${e.t ? dmy(e.t) : ''} · ${esc(e.who)}</div>${telLink(e.name || '', e.tel)}${e.p ? `<div class="tiny" style="color:${e.pc || 'var(--mut)'}">${esc(e.p)}</div>` : ''}${e.si !== undefined ? `<button class="pill" style="margin-top:6px" onclick="openReceipt(${e.si})">🧾 Chek</button>` : ''}</div></div>`).join('')}</div>
+    <div class="col" style="gap:0">${ev.map((e, i) => `<div class="tl"><div class="rail"><div class="dot" style="background:${e.dot}"></div>${i < ev.length - 1 ? '<div class="ln"></div>' : ''}</div><div class="grow" style="padding-bottom:16px"><div class="row between"><span class="h2">${e.title}</span><span class="h2">${esc(e.sum)}</span></div><div class="tiny">${e.t ? dmy(e.t) : ''} · ${esc(e.who)}</div>${telLink(e.name || '', e.tel)}${e.p ? `<div class="tiny" style="color:${e.pc || 'var(--mut)'}">${esc(e.p)}</div>` : ''}<div class="row" style="gap:6px;margin-top:6px">${e.si !== undefined ? `<button class="pill" onclick="openReceipt(${e.si})">🧾 Chek</button>` : ''}${isOwner() && e.r ? `<button class="pill" onclick="recMenu('${e.rk}',${e.r},${e.t},1)">✎ Tahrir / o'chirish</button>` : ''}</div></div></div>`).join('')}</div>
     ${inStock && can('sotish') ? `<button class="btn" onclick="startForm('sotdim',{imei:'${esc(f.imei)}'})">Sotish</button>` : ''}`;
   } else if (q.length >= 3) {
     const seen = {}; const res = [];
@@ -1096,10 +1216,11 @@ SCREENS.sozlamalar = function () {
     <button class="setrow" onclick="go('shogirdlar')"><div class="grow">Shogirdlar va ruxsatlar</div><b>${S.d.staffCount} ta</b>${ICON.chev}</button>
     <button class="setrow" onclick="pinSheet()"><div class="grow">Mening PIN kodim</div><b>${S.d.hasPin ? 'O\'rnatilgan' : 'Yo\'q'}</b>${ICON.chev}</button>
   </div>
-  <div class="sect">MA’LUMOTLAR</div>
+  <div class="sect">MA'LUMOTLAR</div>
   <div class="card" style="padding:2px 14px">
+    <button class="setrow" onclick="go('jurnal')"><div class="grow">O'zgarishlar tarixi</div><b>tahrir · o'chirish</b>${ICON.chev}</button>
     <button class="setrow" onclick="openSheetUrl()"><div class="grow">Google Sheets</div><span class="badge b-sale">Ulangan</span>${ICON.chev}</button>
-    <button class="setrow" onclick="reload().then(()=>toast('Yangilandi'))"><div class="grow">Ma’lumotni yangilash</div>${ICON.chev}</button>
+    <button class="setrow" onclick="reload().then(()=>toast('Yangilandi'))"><div class="grow">Ma'lumotni yangilash</div>${ICON.chev}</button>
   </div>
   <div class="sect">BOT XABARLARI</div>
   <div class="card" style="padding:2px 14px">
@@ -1108,7 +1229,7 @@ SCREENS.sozlamalar = function () {
     <button class="setrow" onclick="toggleSetting('notifyStale')"><div class="grow"><div>Uzoq turganlar</div><div class="tiny">${Number(st.staleDays) || 30} kun · dushanba 09:00</div></div>${sw('notifyStale')}</button>
     <button class="setrow" onclick="editSetting('staleDays','Necha kundan keyin “uzoq turgan”?')"><div class="grow">Uzoq turgan chegarasi</div><b>${Number(st.staleDays) || 30} kun</b>${ICON.chev}</button>
   </div>
-  <div class="tiny" style="text-align:center">Jadvalda o'zgartirilgan ma’lumot ilovada darhol ko'rinadi (ilovani qayta ochganda yoki yangilaganda).</div>`;
+  <div class="tiny" style="text-align:center">Jadvalda o'zgartirilgan ma'lumot ilovada darhol ko'rinadi (ilovani qayta ochganda yoki yangilaganda).</div>`;
 };
 async function saveSettings(patch) {
   try { S.d.settings = await call('settingsSave', patch); render(); toast('Saqlandi'); } catch (e) { toast(e.error, true); }
@@ -1146,7 +1267,7 @@ function saveSellerTel() {
   closeSheet(); saveSettings({ sellerTel: d });
 }
 function pinSheet() {
-  openSheet(`<div class="h2">Mening PIN kodim</div><div class="tiny">PIN o'rnatilsa, ilova har ochilganda so'raydi (telefoningizni boshqa odam ochsa, ma’lumot ko'rinmaydi).</div>
+  openSheet(`<div class="h2">Mening PIN kodim</div><div class="tiny">PIN o'rnatilsa, ilova har ochilganda so'raydi (telefoningizni boshqa odam ochsa, ma'lumot ko'rinmaydi).</div>
   <input id="np" class="inp big" inputmode="numeric" maxlength="5" placeholder="5 xonali yangi PIN" autocomplete="off">
   <button class="btn" onclick="setPin($('np').value)">Saqlash</button>
   ${S.d.hasPin ? `<button class="btn red" onclick="setPin('')">PINni o'chirish</button>` : ''}`);
@@ -1213,8 +1334,8 @@ function pinKey(k) {
 }
 
 // ───────────── Yuklash ─────────────
-async function reload(quiet) {
-  const old = S.d;
+async function reload(quiet, fresh) {
+  const old = fresh ? null : S.d;
   const d = await call('boot', {}, quiet);
   // Qarz jamlari alohida yuklanadi — yangisi kelguncha eskisini ko'rsatib turamiz
   if (old && old.nasiya && old.nasiya.summary && d.nasiya) { d.nasiya.summary = old.nasiya.summary; d.nasiya.moves = old.nasiya.moves.length >= d.nasiya.moves.length ? old.nasiya.moves : d.nasiya.moves; }
@@ -1276,7 +1397,7 @@ async function start() {
     if (showCached) safeRender(); else render();
   } catch (e) {
     syncBadge(false);
-    if (showCached && !['OWNER_PIN', 'NEED_PIN', 'BLOCKED', 'NO_OWNER', 'BAD_TG'].includes(e.code)) { toast(e.error || 'Aloqa yo\'q — oxirgi saqlangan ma’lumot ko\'rsatilmoqda', true); return; }
+    if (showCached && !['OWNER_PIN', 'NEED_PIN', 'BLOCKED', 'NO_OWNER', 'BAD_TG'].includes(e.code)) { toast(e.error || 'Aloqa yo\'q — oxirgi saqlangan ma\'lumot ko\'rsatilmoqda', true); return; }
     try { localStorage.removeItem(CKEY); localStorage.removeItem(PKEY); } catch (x) {}
     S.d = null; $('nav').style.display = 'none';
     if (e.code === 'OWNER_PIN') {
