@@ -646,7 +646,7 @@ SCREENS.chek = function (p) {
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   <div class="kv" style="font-size:17px"><span style="color:var(--ink);font-weight:800">Jami</span><span>${money(rc.price, rc.cur)}</span></div>
   <button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:inherit;padding:4px 0" onclick="warrantySheet()">${w ? esc(w.line) : 'Kafolat yo\'q'} <span style="color:var(--gold);font-weight:700">· o'zgartirish</span></button>
-  ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
+  ${sellerLine() ? `<button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:inherit;padding:2px 0" onclick="${isOwner() ? 'sellerSheet()' : ''}">${esc(sellerLine())}</button>` : isOwner() ? `<button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:var(--gold);font-weight:700;padding:2px 0" onclick="sellerSheet()">+ Sotuvchi ismi va telefonini qo'shish</button>` : ''}
   <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o'zimga)</button>
@@ -1113,6 +1113,20 @@ function editSetting(k, title) {
   const txt = k === 'shopName' || k === 'sellerName' || k === 'warrantyText';
   openSheet(`<div class="h2">${esc(title)}</div><input id="sv" class="inp" ${txt ? '' : 'inputmode="numeric"'} value="${esc(S.d.settings[k] == null ? '' : S.d.settings[k])}"><button class="btn" onclick="const v=$('sv').value.trim();closeSheet();saveSettings({${k}:${txt ? 'v' : 'Number(digits(v))'}})">Saqlash</button>`);
   setTimeout(() => $('sv') && $('sv').focus(), 50);
+}
+// Chekdagi sotuvchi: ism + telefon birga (chek ekranidan)
+function sellerSheet() {
+  const st = S.d.settings;
+  openSheet(`<div class="h2">Chekdagi sotuvchi</div><div class="tiny">Barcha cheklarda chiqadi. Keyin Sozlamalarda ham o'zgartirasiz.</div>
+  <label class="f">Ism<input id="sn" class="inp" value="${esc(st.sellerName || '')}" placeholder="Masalan: Jahongir" autocomplete="off"></label>
+  <label class="f">Telefon${telInput('stel', st.sellerTel || '')}</label>
+  <button class="btn" onclick="saveSeller()">Saqlash</button>`);
+  const el = $('stel'); if (el && el.value) telFmtInput(el);
+}
+function saveSeller() {
+  const name = $('sn').value.trim(); const d = digits($('stel').value);
+  if (d && d.length !== 9) return toast('Telefon raqami 9 xonali bo\'lsin', true);
+  closeSheet(); saveSettings({ sellerName: name, sellerTel: d });
 }
 function sellerTelSheet() {
   openSheet(`<div class="h2">Chekdagi telefon raqam</div><div class="tiny">Mijoz chekda shu raqamni ko'radi.</div>
