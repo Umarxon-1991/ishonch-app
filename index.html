@@ -427,11 +427,50 @@ SCREENS.kurs = function () {
   ${isOwner() ? `<div class="col"><div class="tiny" style="font-weight:700">Qaysi kun uchun?</div><div class="seg"><button class="${other ? '' : 'on'}" onclick="S.f.date='';render()">Bugun</button><button class="${other ? 'on' : ''}" onclick="S.f.date=addDays(today(),-1);render()">Boshqa sana</button></div>
   ${other ? `<input class="inp" type="date" max="${today()}" value="${key}" onchange="S.f.date=this.value;render()">` : ''}</div>` : ''}
   <label class="f">Yangi kurs: $1 =<div class="row"><input id="rv" class="inp big" inputmode="numeric" placeholder="12 060" autocomplete="off" oninput="this.value=fmtInput(this.value)"><span class="h2">so‘m</span></div></label>
-  <div class="card tiny">Saqlangan vaqtdan boshlab barcha yangi yozuvlar (oldim, sotdim, nasiya, xarajat) shu kurs bilan yoziladi. Oldingi yozuvlar o‘z kursida qoladi.${isOwner() ? ' Boshqa sana tanlansa, o‘sha kunga kiritilgan yozuvlar o‘sha kunning kursini oladi.' : ''}</div>
+  <div class="card tiny">Saqlangan vaqtdan boshlab barcha yangi yozuvlar (oldim, sotdim, nasiya, xarajat) shu kurs bilan yoziladi. Oldingi yozuvlar o‘z kursida qoladi.${isOwner() ? ' Boshqa sana tanlansa, o‘sha kunga kiritilgan yozuvlar o‘sha kunning kursini oladi. Xato kursni tuzatish yoki o‘chirish uchun pastdagi ro‘yxatda uni bosing.' : ''}</div>
   <button class="btn" onclick="saveRate()">Kursni saqlash</button>
   <div class="h2">${other ? keyToDmy(key) + ' kurslari' : 'Bugungi kurslar'}</div>
-  <div class="col">${list.length ? list.map((r, i) => `<div class="item"><div class="h2" style="width:52px">${dk(r.t) === key && hm(r.t) !== '00:00' ? hm(r.t) : '—'}</div><div class="grow"><div class="t">$1 = ${fmt(r.v)} so‘m</div><div class="m">${esc(r.who || '')}</div></div>${i === 0 ? '<span class="badge b-sale">Amalda</span>' : '<span class="badge b-gray">Eski</span>'}</div>`).join('') : '<div class="empty">Bu kunga kurs kiritilmagan</div>'}</div>`;
+  <div class="col">${list.length ? list.map((r, i) => `<${isOwner() ? `button onclick="rateSheet(${r.t},${r.v})"` : 'div'} class="item"><div class="h2" style="width:52px">${dk(r.t) === key && hm(r.t) !== '00:00' ? hm(r.t) : '—'}</div><div class="grow"><div class="t">$1 = ${fmt(r.v)} so‘m</div><div class="m">${esc(r.who || '')}${isOwner() ? ' · tuzatish / o‘chirish' : ''}</div></div>${i === 0 ? '<span class="badge b-sale">Amalda</span>' : '<span class="badge b-gray">Eski</span>'}</${isOwner() ? 'button' : 'div'}>`).join('') : '<div class="empty">Bu kunga kurs kiritilmagan</div>'}</div>`;
 };
+// Kursni tuzatish / o'chirish (faqat egasi, istalgan kun)
+async function rateSheet(t, v) {
+  const when = hm(t) !== '00:00' ? dmy(t) + ' ' + hm(t) : dmy(t);
+  openSheet(`<div class="h2">Kurs: $1 = ${fmt(v)} so‘m</div><div class="tiny">${when}</div><div class="tiny" id="rimp">Bu kurs bilan saqlangan yozuvlar tekshirilmoqda…</div>`);
+  let imp;
+  try { imp = await call('rateImpact', { t, value: v }); } catch (e) { closeSheet(); return toast(e.error, true); }
+  if (!$('sheetbg')) return;
+  const n = imp.count;
+  const delNote = !n ? '' : imp.after.missing ? 'O‘chirib bo‘lmaydi: bu kurs bilan ' + n + ' ta yozuv bor va o‘sha kunga boshqa kurs yo‘q. Tuzatishdan foydalaning.' : 'O‘chirilsa, ' + n + ' ta yozuv o‘sha paytdagi oldingi kursga (' + imp.after.values.map(fmt).join(', ') + ') o‘tadi.';
+  openSheet(`<div class="h2">Kurs: $1 = ${fmt(v)} so‘m</div><div class="tiny">${when}</div>
+    <label class="f">To‘g‘ri kurs: $1 =<div class="row"><input id="rnv" class="inp big" inputmode="numeric" value="${fmt(v)}" autocomplete="off" oninput="this.value=fmtInput(this.value)"><span class="h2">so‘m</span></div></label>
+    <div class="card tiny">${n ? 'Bu kurs bilan <b>' + n + ' ta yozuv</b> saqlangan. Tuzatilsa, ular ham yangi kurs bilan qayta hisoblanadi (tannarx, foyda, qarzlar).' : 'Bu kurs bilan hech qanday yozuv saqlanmagan.'}</div>
+    <button class="btn gold" onclick="editRate(${t},${v})">Tuzatish</button>
+    ${delNote ? `<div class="tiny">${delNote}</div>` : ''}
+    ${n && imp.after.missing ? '' : `<button class="btn red" onclick="delRate(${t},${v},${n})">Kursni o‘chirish</button>`}
+    <button class="btn ghost" onclick="closeSheet()">Bekor qilish</button>`);
+}
+async function editRate(t, v) {
+  const nv = numVal($('rnv').value);
+  if (!nv || nv < 5000 || nv > 50000) return toast('Kursni to‘g‘ri kiriting, masalan 12 060', true);
+  if (nv === v) return closeSheet();
+  try {
+    const r = await call('editRate', { t, value: v, newValue: nv });
+    S.d.rates = r.rates; closeSheet();
+    toast('Kurs tuzatildi: $1 = ' + fmt(nv) + ' so‘m' + (r.changed ? ' · ' + r.changed + ' ta yozuv qayta hisoblandi' : ''));
+    refreshAfterRate(r.changed);
+  } catch (e) { toast(e.error, true); }
+}
+async function delRate(t, v, n) {
+  const b = event && event.target;
+  if (b && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Rostdan o‘chirilsinmi? Yana bosing'; return; }
+  try {
+    const r = await call('delRate', { t, value: v });
+    S.d.rates = r.rates; closeSheet();
+    toast('Kurs o‘chirildi' + (r.changed ? ' · ' + r.changed + ' ta yozuv qayta hisoblandi' : ''));
+    refreshAfterRate(r.changed);
+  } catch (e) { toast(e.error, true); }
+}
+function refreshAfterRate(changed) { render(); if (changed) reload(true).then(render).catch(() => {}); }
 function fmtInput(v) { const d = digits(v); return d ? fmt(Number(d)) : ''; }
 function fmtMoneyInput(el) { // so'm uchun bo'sh joy bilan, dollar uchun nuqta mumkin
   const v = el.value.replace(/[^\d.,]/g, '').replace(',', '.');
