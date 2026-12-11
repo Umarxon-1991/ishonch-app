@@ -630,15 +630,15 @@ async function saveSale() {
 // ── Chek ──
 SCREENS.chek = function (p) {
   const rc = p.rc; const st = S.d.settings;
-  const wd = Number(st.warrantyDays) || 0;
-  const until = wd ? keyToDmy(addDays(dk(rc.t), wd)).slice(0, 5) : '';
+  const w = warranty(rc);
   return `${p.again ? header('Sotuv cheki', dmy(rc.t) + ' · ' + hm(rc.t)) : `<div class="center" style="min-height:0;gap:6px;padding-top:10px"><div class="logo" style="width:56px;height:56px;background:var(--ok-bg);color:var(--ok);font-size:26px">✓</div><div class="h1">Sotuv saqlandi</div><div class="sub">Jadvalga yozildi · ${hm(rc.t)}</div></div>`}
   <div class="receipt"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(st.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">Sotuv cheki № ${String(rc.no).padStart(4, '0')} · ${dmy(rc.t)}</div>
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   ${receiptLines(rc).map(l => `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   <div class="kv" style="font-size:17px"><span style="color:var(--ink);font-weight:800">Jami</span><span>${money(rc.price, rc.cur)}</span></div>
-  ${wd ? `<div class="tiny" style="text-align:center">Kafolat: ${wd} kun tekshiruv · ${until} gacha</div>` : ''}
+  <button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:inherit;padding:4px 0" onclick="warrantySheet()">${w ? esc(w.line) : 'Kafolat yo\'q'} <span style="color:var(--gold);font-weight:700">· o'zgartirish</span></button>
+  ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
   <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o'zimga)</button>
@@ -668,9 +668,32 @@ function receiptLines(rc) {
   if (rc.rest > 0) { l.push(['To\'landi', money(rc.down, rc.cur)]); l.push(['Qolgan (nasiya)', money(rc.rest, rc.cur)]); if (rc.due) l.push(['Muddat', keyToDmy(rc.due)]); }
   return l;
 }
+/** Chekdagi kafolat: shu chek uchun o'zgartirilgan bo'lsa o'sha, aks holda sozlamadagi */
+function warranty(rc) {
+  const st = S.d.settings;
+  const days = rc.wd !== undefined ? rc.wd : (Number(st.warrantyDays) || 0);
+  const text = rc.wt !== undefined ? rc.wt : (st.warrantyText === undefined ? 'tekshiruv' : st.warrantyText);
+  return days ? { days, line: 'Kafolat: ' + days + ' kun' + (text ? ' ' + text : '') + ' · ' + keyToDmy(addDays(dk(rc.t), days)) + ' gacha' } : null;
+}
+function warrantySheet() {
+  const rc = par().rc; const w = warranty(rc); const st = S.d.settings;
+  const days = w ? w.days : 0; const text = rc.wt !== undefined ? rc.wt : (st.warrantyText === undefined ? 'tekshiruv' : st.warrantyText);
+  openSheet(`<div class="h2">Shu chekdagi kafolat</div><div class="tiny">Faqat shu chek uchun. Doimiy qiymat Sozlamalarda.</div>
+  <label class="f">Necha kun (0 — kafolatsiz)<input id="wd" class="inp" inputmode="numeric" value="${days}"></label>
+  <label class="f">Izoh<input id="wt" class="inp" value="${esc(text)}" placeholder="tekshiruv"></label>
+  <button class="btn" onclick="const r=par().rc;r.wd=Number(digits($('wd').value))||0;r.wt=$('wt').value.trim();closeSheet();render()">Saqlash</button>`);
+}
+/** Chekdagi sotuvchi: "Sotuvchi: Ism · +998 90 123 45 67" */
+function sellerLine() {
+  const st = S.d.settings; const parts = [];
+  if (st.sellerName) parts.push(st.sellerName);
+  if (st.sellerTel) parts.push(telPretty(st.sellerTel));
+  return parts.length ? 'Sotuvchi: ' + parts.join(' · ') : '';
+}
 function receiptPng(rc) {
-  const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const wd = Number(st.warrantyDays) || 0;
-  const H = 360 + lines.length * 52 + (wd ? 50 : 0);
+  const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const w = warranty(rc); const wd = w ? 1 : 0;
+  const sl = sellerLine();
+  const H = 360 + lines.length * 52 + (wd ? 50 : 0) + (sl ? 44 : 0);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   x.fillStyle = '#F5F2EC'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#FFFFFF'; x.fillRect(30, 30, W - 60, H - 60);
@@ -682,7 +705,8 @@ function receiptPng(rc) {
   x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 20); x.lineTo(W - 70, y - 20); x.stroke(); x.setLineDash([]);
   y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; x.fillText('Jami', 70, y); x.textAlign = 'right'; x.fillText(money(rc.price, rc.cur), W - 70, y);
   x.textAlign = 'center'; y += 60;
-  if (wd) { x.fillStyle = '#4A6B3A'; x.font = '700 22px Manrope, sans-serif'; x.fillText('Kafolat: ' + wd + ' kun tekshiruv · ' + keyToDmy(addDays(dk(rc.t), wd)) + ' gacha', W / 2, y); y += 44; }
+  if (wd) { x.fillStyle = '#4A6B3A'; x.font = '700 22px Manrope, sans-serif'; x.fillText(w.line, W / 2, y); y += 44; }
+  if (sl) { x.fillStyle = '#1C1A17'; x.font = '600 22px Manrope, sans-serif'; x.fillText(sl, W / 2, y); y += 44; }
   x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText('Xaridingiz uchun rahmat!', W / 2, y);
   return c.toDataURL('image/png');
 }
@@ -1047,9 +1071,12 @@ SCREENS.sozlamalar = function () {
   return `${header('Sozlamalar', 'Faqat do\'kon egasi ko\'radi')}
   <div class="sect">DO'KON</div>
   <div class="card" style="padding:2px 14px">
-    <button class="setrow" onclick="editSetting('shopName','Do'kon nomi')"><div class="grow">Do'kon nomi</div><b>${esc(st.shopName)}</b>${ICON.chev}</button>
+    <button class="setrow" onclick="editSetting('shopName','Do&#92;'kon nomi')"><div class="grow">Do'kon nomi</div><b>${esc(st.shopName)}</b>${ICON.chev}</button>
     <button class="setrow" onclick="go('kurs')"><div class="grow">Dollar kursi</div><b>${r ? fmt(r.v) + ' · ' + (dk(r.t) === today() ? hm(r.t) : dm(r.t)) : '—'}</b>${ICON.chev}</button>
+    <button class="setrow" onclick="editSetting('sellerName','Sotuvchi ismi (chekda)')"><div class="grow">Chekdagi sotuvchi</div><b>${esc(st.sellerName || '—')}</b>${ICON.chev}</button>
+    <button class="setrow" onclick="sellerTelSheet()"><div class="grow">Chekdagi telefon</div><b>${st.sellerTel ? telPretty(st.sellerTel) : '—'}</b>${ICON.chev}</button>
     <button class="setrow" onclick="editSetting('warrantyDays','Kafolat (kun)')"><div class="grow">Chekdagi kafolat</div><b>${Number(st.warrantyDays) || 0} kun</b>${ICON.chev}</button>
+    <button class="setrow" onclick="editSetting('warrantyText','Kafolat izohi (masalan: tekshiruv)')"><div class="grow">Kafolat izohi</div><b>${esc(st.warrantyText === undefined ? 'tekshiruv' : st.warrantyText || '—')}</b>${ICON.chev}</button>
   </div>
   <div class="sect">XODIMLAR</div>
   <div class="card" style="padding:2px 14px">
@@ -1075,8 +1102,21 @@ async function saveSettings(patch) {
 }
 function toggleSetting(k) { saveSettings({ [k]: !S.d.settings[k] }); }
 function editSetting(k, title) {
-  openSheet(`<div class="h2">${esc(title)}</div><input id="sv" class="inp" ${k !== 'shopName' ? 'inputmode="numeric"' : ''} value="${esc(S.d.settings[k])}"><button class="btn" onclick="const v=$('sv').value.trim();closeSheet();saveSettings({${k}:${k === 'shopName' ? 'v' : 'Number(digits(v))'}})">Saqlash</button>`);
+  const txt = k === 'shopName' || k === 'sellerName' || k === 'warrantyText';
+  openSheet(`<div class="h2">${esc(title)}</div><input id="sv" class="inp" ${txt ? '' : 'inputmode="numeric"'} value="${esc(S.d.settings[k] == null ? '' : S.d.settings[k])}"><button class="btn" onclick="const v=$('sv').value.trim();closeSheet();saveSettings({${k}:${txt ? 'v' : 'Number(digits(v))'}})">Saqlash</button>`);
   setTimeout(() => $('sv') && $('sv').focus(), 50);
+}
+function sellerTelSheet() {
+  openSheet(`<div class="h2">Chekdagi telefon raqam</div><div class="tiny">Mijoz chekda shu raqamni ko'radi.</div>
+  ${telInput('stel', S.d.settings.sellerTel || '')}
+  <button class="btn" onclick="saveSellerTel()">Saqlash</button>
+  ${S.d.settings.sellerTel ? `<button class="btn ghost" onclick="closeSheet();saveSettings({sellerTel:''})">Raqamni olib tashlash</button>` : ''}`);
+  const el = $('stel'); if (el && el.value) telFmtInput(el);
+}
+function saveSellerTel() {
+  const d = digits($('stel').value);
+  if (d.length !== 9) return toast('Telefon raqami 9 xonali bo\'lsin', true);
+  closeSheet(); saveSettings({ sellerTel: d });
 }
 function pinSheet() {
   openSheet(`<div class="h2">Mening PIN kodim</div><div class="tiny">PIN o'rnatilsa, ilova har ochilganda so'raydi (telefoningizni boshqa odam ochsa, ma’lumot ko'rinmaydi).</div>
@@ -1100,7 +1140,7 @@ SCREENS.shogirdlar = function () {
     <div class="row" style="padding-bottom:10px"><div class="logo">${esc(initials(s.name))}</div><div class="grow"><div class="h2">${esc(s.name)}</div><div class="tiny">PIN: <b style="color:var(--ink);letter-spacing:1px">${esc(s.pin)}</b> · ${s.tg ? 'Telegram ulangan' : 'hali kirmagan'}</div></div>
     <button class="switch ${s.active ? 'on' : ''}" onclick="staffSave(${i},{active:${!s.active}})" aria-label="Faol"></button></div>
     ${PERMS.map(p => `<button class="setrow" onclick="staffPerm(${i},'${p[0]}')"><div class="grow"><div style="font-weight:700">${p[1]}</div><div class="tiny">${p[2]}</div></div><span class="switch ${s.perms[p[0]] ? 'on' : ''}"></span></button>`).join('')}
-    <div class="row" style="padding-top:10px;gap:8px"><button class="btn sm ghost" onclick="renameStaff(${i})">Ismini o'zgartirish</button><button class="btn sm ghost" onclick="if(confirm('Yangi PIN berilsinmi? Eski telefon ulanishi uziladi.'))staffSave(${i},{resetPin:true})">Yangi PIN</button><button class="btn sm red" style="width:auto;padding:0 14px" onclick="if(confirm('${esc(s.name.replace(/'/g, ''))} o'chirilsinmi?'))staffDelete(${i})">O'chirish</button></div>
+    <div class="row" style="padding-top:10px;gap:8px"><button class="btn sm ghost" onclick="renameStaff(${i})">Ismini o'zgartirish</button><button class="btn sm ghost" onclick="if(confirm('Yangi PIN berilsinmi? Eski telefon ulanishi uziladi.'))staffSave(${i},{resetPin:true})">Yangi PIN</button><button class="btn sm red" style="width:auto;padding:0 14px" onclick="if(confirm('${esc(s.name.replace(/'/g, ''))} o\\'chirilsinmi?'))staffDelete(${i})">O'chirish</button></div>
   </div>`).join('')}
   <button class="btn gold" onclick="newStaff()">+ Yangi shogird</button>
   <div class="card tiny">Shogird qanday kiradi: botni ochadi → “Ilovani ochish” → shu yerdagi 5 xonali PINni kiritadi. PIN faqat birinchi marta so'raladi. “Faol” o'chirilsa, darhol kira olmaydi.</div>`;
