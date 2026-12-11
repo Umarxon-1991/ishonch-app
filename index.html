@@ -430,7 +430,8 @@ async function saveRate() {
   const v = numVal($('rv').value);
   if (!v || v < 5000 || v > 50000) return toast('Kursni to‘g‘ri kiriting, masalan 12 060', true);
   try {
-    S.d = await call('addRate', { value: v, date: S.f.date || '' });
+    const r = await call('addRate', { value: v, date: S.f.date || '' });
+    S.d.rates = r.rates;
     toast('Kurs saqlandi: $1 = ' + fmt(v) + ' so‘m');
     if (!S.f.date || S.f.date === today()) back(); else render();
   } catch (e) { toast(e.error, true); }
@@ -562,8 +563,10 @@ async function saveSale() {
     nasiya: f.nas ? { down: numVal(f.down), due: f.due } : null };
   try {
     const r = await call('sell', p);
-    if (r.pending) { toast('Ustoz tasdiqlashiga yuborildi'); await reload(true); tab('home'); return; }
-    await reload(true);
+    if (r.pending) { toast('Ustoz tasdiqlashiga yuborildi'); bgReload(); tab('home'); return; }
+    f.item.status = 'Sotildi';
+    S.d.sotilgan.push({ t: Date.now(), imei: f.item.imei, brand: f.item.brand, model: f.item.model, cur: f.cur, price, to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate });
+    bgReload();
     S.stack = ['home', 'chek']; S.params = [{}, { rc: r.receipt }]; S.f = {}; render(); window.scrollTo(0, 0);
     haptic('success');
   } catch (e) { toast(e.error, true); }
@@ -674,7 +677,8 @@ async function saveBuy(force) {
   try {
     const r = await call('buy', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Omborga qo‘shildi ✅');
-    await reload(true); tab('home');
+    if (!r.pending) S.d.olingan.push({ t: Date.now(), brand: p.brand, model: p.model, imei: p.imei, from: p.from, cur: p.cur, price: canCost() ? p.price : undefined, cond: p.cond, status: 'Ombor' });
+    bgReload(); tab('home');
   } catch (e) {
     if (e.code === 'REBUY') { S.f.rebuy = false; updImei(); }
     toast(e.error, true);
@@ -703,7 +707,7 @@ function moveForm(kind) {
 function clientDebtHint(kind) {
   const c = S.f.client; if (!c || !c.id) return '';
   const lab = labelOf(c);
-  if (kind === 'nasiya' && S.d.nasiya) { const s = S.d.nasiya.summary.find(x => x.label === lab); if (s && (s.usd || s.uzs)) return `<div class="card tiny">Hozirgi qarzi: <b>${debtStr(s.usd, s.uzs)}</b></div>`; }
+  if (kind === 'nasiya' && S.d.nasiya && S.d.nasiya.summary) { const s = S.d.nasiya.summary.find(x => x.label === lab); if (s && (s.usd || s.uzs)) return `<div class="card tiny">Hozirgi qarzi: <b>${debtStr(s.usd, s.uzs)}</b></div>`; }
   if (kind === 'qarz' && S.d.qarzlarim) { const s = S.d.qarzlarim.summary.find(x => x.label === lab); if (s && s.qoldiq) return `<div class="card tiny">Mening qarzim: <b>${money(s.qoldiq, s.cur)}</b></div>`; }
   return '';
 }
@@ -725,7 +729,7 @@ async function saveMove(kind) {
   try {
     const r = await call(kind === 'nasiya' ? 'nasiya' : 'qarz', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Saqlandi ✅');
-    await reload(true); back();
+    bgReload(); back();
   } catch (e) { toast(e.error, true); }
 }
 
@@ -750,13 +754,14 @@ async function saveExpense() {
   try {
     const r = await call('expense', { type: f.type.trim(), cur: f.cur, sum: numVal(f.sum), note: f.note || '', date: f.date || '' });
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Xarajat saqlandi ✅');
-    await reload(true); back();
+    bgReload(); back();
   } catch (e) { toast(e.error, true); }
 }
 
 // ── Nasiya ro'yxati ──
 SCREENS.nasiya = function () {
   if (!S.d.nasiya) return '<div class="empty">Nasiyani ko‘rishga ruxsat yo‘q</div>';
+  if (!S.d.nasiya.summary) return `${header('Nasiya')}<div class="center" style="min-height:30vh"><div class="spin"></div><div class="sub">Qarzlar hisoblanmoqda…</div></div>`;
   const f = S.f; f.t = f.t || 'q';
   const t = today();
   const all = S.d.nasiya.summary;
@@ -800,7 +805,7 @@ function debtorSheet(i) {
 
 // ── Qarzlarim ──
 SCREENS.qarzlarim = function () {
-  const q = S.d.qarzlarim; if (!q) return '';
+  const q = S.d.qarzlarim; if (!q) return `${header('Qarzlarim')}<div class="center" style="min-height:30vh"><div class="spin"></div><div class="sub">Yuklanmoqda…</div></div>`;
   const t = today();
   const open = q.summary.filter(s => s.status !== 'Yopildi');
   const closed = q.summary.filter(s => s.status === 'Yopildi');
@@ -839,7 +844,7 @@ SCREENS.hisobot = function () {
   const stk = stock(); const stkUsd = stk.reduce((x, o) => x + (o.costUsd || 0), 0);
   const staleDays = Number(S.d.settings.staleDays) || 30;
   const stale = stk.filter(o => ageDays(o) >= staleDays);
-  const nd = S.d.nasiya ? S.d.nasiya.summary.filter(s => s.status === 'Qarzdor') : [];
+  const nd = S.d.nasiya && S.d.nasiya.summary ? S.d.nasiya.summary.filter(s => s.status === 'Qarzdor') : [];
   const brands = {};
   st.sold.forEach(s => { const k = s.brand || 'Boshqa'; brands[k] = brands[k] || { u: 0, z: 0, n: 0 }; brands[k].u += s.profUsd || 0; brands[k].z += s.profUzs || 0; brands[k].n++; });
   const bl = Object.keys(brands).map(k => ({ k, ...brands[k] })).sort((x, y) => y.u - x.u);
@@ -946,7 +951,7 @@ async function decide(id, ok) {
     await call(ok ? 'approve' : 'reject', { id });
     toast(ok ? 'Tasdiqlandi va jadvalga yozildi' : 'Rad etildi');
     S.f.items = S.f.items.filter(x => x.id !== id);
-    reload(true).then(() => { if (cur() === 'tasdiqlash') render(); });
+    bgReload();
     render();
   } catch (e) { toast(e.error, true); }
 }
@@ -1058,10 +1063,31 @@ function pinKey(k) {
 
 // ───────────── Yuklash ─────────────
 async function reload(quiet) {
+  const old = S.d;
   const d = await call('boot', {}, quiet);
+  // Qarz jamlari alohida yuklanadi — yangisi kelguncha eskisini ko'rsatib turamiz
+  if (old && old.nasiya && old.nasiya.summary && d.nasiya) { d.nasiya.summary = old.nasiya.summary; d.nasiya.moves = old.nasiya.moves.length >= d.nasiya.moves.length ? old.nasiya.moves : d.nasiya.moves; }
+  if (old && old.qarzlarim) d.qarzlarim = old.qarzlarim;
   S.d = d;
+  loadDebts();
   return d;
 }
+const LIVE = ['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor'];
+function safeRender() {
+  if (!S.d || S.busy || $('sheetbg') || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
+  if (LIVE.indexOf(cur()) >= 0) render();
+}
+async function loadDebts() {
+  try {
+    const r = await call('debts', {}, true);
+    if (r.nasiya && S.d.nasiya) S.d.nasiya = r.nasiya;
+    if (r.qarzlarim) S.d.qarzlarim = r.qarzlarim;
+    S.debtsLoaded = true;
+    safeRender();
+  } catch (e) {}
+}
+// Saqlashdan keyin: ekran darhol yopiladi, jadvaldan yangi ma'lumot fonda olinadi
+function bgReload() { reload(true).then(safeRender).catch(() => {}); }
 
 async function start() {
   if (!tg || !tg.initData) {
@@ -1088,12 +1114,12 @@ async function start() {
 // Ilovaga qaytganda ma'lumotni yangilash (jadvaldagi qo'lda o'zgarishlar ko'rinsin)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && S.d && !S.busy && ['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor'].indexOf(cur()) >= 0) {
-    reload(true).then(render).catch(() => {});
+    reload(true).then(safeRender).catch(() => {});
   }
 });
 setInterval(() => {
   if (document.visibilityState === 'visible' && S.d && !S.busy && !$('sheetbg') && ['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor'].indexOf(cur()) >= 0 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) {
-    reload(true).then(() => { if (['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor'].indexOf(cur()) >= 0) render(); }).catch(() => {});
+    reload(true).then(safeRender).catch(() => {});
   }
 }, 60000);
 
