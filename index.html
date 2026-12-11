@@ -928,8 +928,10 @@ SCREENS.qarzlarim = function () {
   const tu = open.filter(s => s.cur === 'USD').reduce((a, s) => a + s.qoldiq, 0);
   const tz = open.filter(s => s.cur !== 'USD').reduce((a, s) => a + s.qoldiq, 0);
   const over = open.filter(s => s.due && dk(s.due) < t).length;
-  S.f.list = open.concat(closed);
+  const f = S.f; f.t = f.t || 'q';
+  S.f.list = f.t === 'q' ? open : closed;
   return `${header('Qarzlarim')}
+  <div class="seg"><button class="${f.t === 'q' ? 'on' : ''}" onclick="S.f.t='q';render()">Ochiq · ${open.length}</button><button class="${f.t === 'y' ? 'on' : ''}" onclick="S.f.t='y';render()">Yopilgan · ${closed.length}</button></div>
   <div class="dark"><div class="sub">Men qaytarishim kerak</div><div class="big" style="color:var(--bad-dk)">${tu ? usd(tu) : (tz ? '' : '$0')}</div>${tz ? `<div style="font-size:18px;font-weight:800;color:var(--bad-dk)">${tu ? '+ ' : ''}${uzs(tz)}</div>` : ''}
   <div class="row" style="gap:8px"><div class="tile"><div class="l">Kimlarga</div><div class="v">${open.length} kishiga</div></div><div class="tile"><div class="l">Muddati o'tgan</div><div class="v" style="color:${over ? 'var(--bad-dk)' : 'inherit'}">${over} ta</div></div></div></div>
   <div class="row"><button class="btn sm gold" onclick="startForm('qarzForm',{amal:'Qarz oldim'})">+ Qarz oldim</button><button class="btn sm" onclick="startForm('qarzForm',{amal:'Qarzni qaytardim'})">Qaytardim</button></div>
@@ -938,7 +940,7 @@ SCREENS.qarzlarim = function () {
     let st = s.status === 'Yopildi' ? ['Yopildi', 'b-sale'] : (s.due && dk(s.due) < t ? ['Muddati o\'tgan', 'b-exp'] : ['Qarzdorman', 'b-nas']);
     const meta = s.status === 'Yopildi' ? (s.lastRet ? 'qaytarildi ' + dm(s.lastRet) : '') : (s.due ? 'muddat ' + dm(s.due) : 'muddatsiz');
     return `<div class="item" role="button" tabindex="0" onclick="qarzSheet(${i})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(name))}</div><div class="grow"><div class="t">${esc(name)}</div><div class="m">${esc(meta)}</div>${telLink(name, tel)}</div><div class="col" style="gap:4px;align-items:flex-end"><div class="s">${s.status === 'Yopildi' ? money(s.olgan, s.cur) : money(s.qoldiq, s.cur)}</div><span class="badge ${st[1]}">${st[0]}</span></div></div>`;
-  }).join('') : '<div class="empty">Qarzingiz yo\'q 🎉</div>'}</div>
+  }).join('') : (f.t === 'q' ? '<div class="empty">Qarzingiz yo\'q 🎉</div>' : '<div class="empty">Hali yopilgan qarz yo\'q</div>')}</div>
   <div class="tiny">Jadvaldagi “Qarzlarim harakati” va “Qarzlarim hisobi” varaqlariga yoziladi.</div>`;
 };
 function qarzSheet(i) {
