@@ -400,10 +400,13 @@ function todayRecords(a, b) {
 }
 // Bugun sotilgan / olingan telefonlar ro'yxati (bosh ekrandagi tugmalardan)
 SCREENS.kunlik = function (p) {
-  const list = todayRecords().filter(r => r.kind === p.kind);
+  const a = p.a || today(), b = p.b || a, one = a === b;
+  const list = todayRecords(a, b).filter(r => r.kind === p.kind);
   const sale = p.kind === 'Sotildi';
-  return `${header(sale ? 'Bugun sotilganlar' : 'Bugun olinganlar', list.length + ' ta · ' + longDate(today()))}
-  <div class="col">${list.length ? list.map(recordRow).join('') : `<div class="empty">Bugun hali ${sale ? 'sotilmagan' : 'olinmagan'}</div>`}</div>
+  const when = p.label || (one ? (a === today() ? 'Bugun' : keyToDmy(a)) : keyToDmy(a) + ' – ' + keyToDmy(b));
+  const rows = one ? list : list.map(r => Object.assign({}, r, { meta: [dm(r.t), r.meta].filter(Boolean).join(' · ') }));
+  return `${header(when + ' ' + (sale ? 'sotilganlar' : 'olinganlar'), list.length + ' ta' + (a === today() && one ? ' · ' + longDate(today()) : ''))}
+  <div class="col">${rows.length ? rows.map(recordRow).join('') : `<div class="empty">Bu davrda ${sale ? 'sotuv' : 'xarid'} yo'q</div>`}</div>
   ${list.length ? `<div class="tiny" style="text-align:center">Telefonni bossangiz tarixi ochiladi${sale ? ', u yerdan chekni ham qayta chiqarasiz' : ''}.</div>` : ''}`;
 };
 function recordRow(r) {
@@ -976,8 +979,8 @@ SCREENS.hisobot = function () {
   <div class="big ${pnCls(net.u)}">${profitStr(net.u, net.z)}</div>
   <div class="tiny">Sotuvdan foyda ${profitStr(st.profUsd, st.profUzs)} − ${profitStr(st.expUsd, st.expUzs)} xarajat</div></div>
   <div class="grid2">
-    <div class="card"><div class="tiny">Sotildi</div><div class="h2" style="font-size:18px">${st.sold.length} dona</div><div class="tiny">${usd(st.saleUsd)} savdo</div></div>
-    <div class="card"><div class="tiny">Olindi</div><div class="h2" style="font-size:18px">${st.bought.length} dona</div><div class="tiny">${usd(st.costUsd)} tannarx</div></div>
+    <button class="card" style="text-align:left;color:inherit" onclick="go('kunlik',{kind:'Sotildi',a:'${a}',b:'${b}',label:'${esc(label)}'})"><div class="tiny">Sotildi ›</div><div class="h2" style="font-size:18px">${st.sold.length} dona</div><div class="tiny">${usd(st.saleUsd)} savdo</div></button>
+    <button class="card" style="text-align:left;color:inherit" onclick="go('kunlik',{kind:'Olindi',a:'${a}',b:'${b}',label:'${esc(label)}'})"><div class="tiny">Olindi ›</div><div class="h2" style="font-size:18px">${st.bought.length} dona</div><div class="tiny">${usd(st.costUsd)} tannarx</div></button>
     <button class="card" style="text-align:left;color:inherit" onclick="go('ombor')"><div class="tiny">Omborda ›</div><div class="h2" style="font-size:18px">${stk.length} dona</div><div class="tiny">${usd(stkUsd)} qiymat</div></button>
     <button class="card" style="text-align:left;color:inherit" onclick="tab('nasiya')"><div class="tiny">Nasiyada ›</div><div class="h2" style="font-size:16px;color:var(--bad)">${debtStr(nd.reduce((x, s) => x + Math.max(0, s.usd), 0), nd.reduce((x, s) => x + Math.max(0, s.uzs), 0))}</div><div class="tiny">${nd.length} mijoz</div></button>
   </div>
