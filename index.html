@@ -568,7 +568,7 @@ async function saveSale() {
     const r = await call('sell', p);
     if (r.pending) { toast('Ustoz tasdiqlashiga yuborildi'); bgReload(); tab('home'); return; }
     f.item.status = 'Sotildi';
-    S.d.sotilgan.push({ t: Date.now(), imei: f.item.imei, brand: f.item.brand, model: f.item.model, cur: f.cur, price, to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate });
+    S.d.sotilgan.push({ t: Date.now(), imei: f.item.imei, brand: f.item.brand, model: f.item.model, cur: f.cur, price, to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate, r: r.receipt.no + 2 });
     bgReload();
     S.stack = ['home', 'chek']; S.params = [{}, { rc: r.receipt }]; S.f = {}; render(); window.scrollTo(0, 0);
     haptic('success');
@@ -580,7 +580,7 @@ SCREENS.chek = function (p) {
   const rc = p.rc; const st = S.d.settings;
   const wd = Number(st.warrantyDays) || 0;
   const until = wd ? keyToDmy(addDays(dk(rc.t), wd)).slice(0, 5) : '';
-  return `<div class="center" style="min-height:0;gap:6px;padding-top:10px"><div class="logo" style="width:56px;height:56px;background:var(--ok-bg);color:var(--ok);font-size:26px">✓</div><div class="h1">Sotuv saqlandi</div><div class="sub">Jadvalga yozildi · ${hm(rc.t)}</div></div>
+  return `${p.again ? header('Sotuv cheki', dmy(rc.t) + ' · ' + hm(rc.t)) : `<div class="center" style="min-height:0;gap:6px;padding-top:10px"><div class="logo" style="width:56px;height:56px;background:var(--ok-bg);color:var(--ok);font-size:26px">✓</div><div class="h1">Sotuv saqlandi</div><div class="sub">Jadvalga yozildi · ${hm(rc.t)}</div></div>`}
   <div class="receipt"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(st.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">Sotuv cheki № ${String(rc.no).padStart(4, '0')} · ${dmy(rc.t)}</div>
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   ${receiptLines(rc).map(l => `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
@@ -590,9 +590,24 @@ SCREENS.chek = function (p) {
   <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o‘zimga)</button>
-  <button class="btn" onclick="tab('home')">Tayyor</button>
-  <div class="tiny" style="text-align:center">Mijoz botga /start bosib raqamini yuborgan bo‘lsa, bot chekni unga o‘zi yuboradi. Aks holda chek sizga keladi — uni mijozga forward qilasiz.</div>`;
+  ${p.again ? '' : `<button class="btn" onclick="tab('home')">Tayyor</button>`}
+  <div class="tiny" style="text-align:center">${p.again ? 'Chekni istalgan payt shu yerdan qayta ochasiz: Telefon tarixi → Sotildi → Chek. ' : 'Keyin ham topasiz: Telefon tarixi (🔍) → Sotildi → Chek. '}Mijoz botga /start bosib raqamini yuborgan bo‘lsa, bot chekni unga o‘zi yuboradi. Aks holda chek sizga keladi — uni mijozga forward qilasiz.</div>`;
 };
+/** Eski sotuvdan chekni qayta tiklash (Tarix → Chek) */
+function receiptFrom(s) {
+  const buy = S.d.olingan.filter(o => o.imei === s.imei && (o.t || 0) <= (s.t || 0) + 60000).pop() || S.d.olingan.filter(o => o.imei === s.imei).pop() || {};
+  const rc = { no: s.r ? s.r - 2 : 0, t: s.t, brand: s.brand || buy.brand || '', model: s.model || buy.model || '', imei: s.imei, cond: buy.cond || '',
+    price: s.price, cur: s.cur, client: s.to || '', tel: s.tel || '', down: 0, rest: 0, due: '' };
+  const moves = (S.d.nasiya && S.d.nasiya.moves) || [];
+  const m = moves.find(x => x.amal === 'Qarzga oldi' && Math.abs((x.t || 0) - (s.t || 0)) < 120000 && String(x.note || '').indexOf('IMEI …' + s.imei.slice(-4)) >= 0);
+  if (m) { rc.rest = m.sum; rc.down = Math.max(0, s.price - m.sum); rc.due = m.due ? dk(m.due) : ''; }
+  return rc;
+}
+function openReceipt(i) {
+  const s = S.f.sells && S.f.sells[i]; if (!s) return;
+  par().imei = S.f.imei;
+  go('chek', { rc: receiptFrom(s), again: true });
+}
 function receiptLines(rc) {
   const l = [['Telefon', (rc.brand + ' ' + rc.model).trim()], ['IMEI', imeiPretty(rc.imei)]];
   if (rc.cond) l.push(['Holati', rc.cond === 'A/U' ? 'A/U (yangi)' : 'B/U (ishlatilgan)']);
@@ -918,15 +933,15 @@ SCREENS.tarix = function (p) {
   let body = '';
   if (f.imei) {
     const buys = S.d.olingan.filter(o => imeiIs(o, f.imei));
-    const sells = S.d.sotilgan.filter(s => s.imei === f.imei);
+    const sells = S.d.sotilgan.filter(s => s.imei === f.imei); f.sells = sells;
     const ev = [];
     buys.forEach((o, i) => ev.push({ t: o.t, title: i === 0 ? 'Olindi' : 'Qayta olindi', who: (o.from ? o.from + 'dan · ' : '') + o.cond, tel: o.tel, name: o.from, sum: o.price != null ? money(o.price, o.cur) : '', p: o.note || '', dot: '#1C1A17' }));
-    sells.forEach(s => ev.push({ t: s.t, title: 'Sotildi', who: (s.to ? s.to + 'ga' : 'Mijoz ko‘rsatilmagan'), tel: s.tel, name: s.to, sum: money(s.price, s.cur), p: canCost() && s.profUsd != null ? 'foyda ' + (s.pcur && s.pcur.indexOf('so') === 0 ? uzs(s.profUzs) : usd(s.profUsd)) : '', pc: 'var(--ok)', dot: '#D9A93E' }));
+    sells.forEach((s, si) => ev.push({ si, t: s.t, title: 'Sotildi', who: (s.to ? s.to + 'ga' : 'Mijoz ko‘rsatilmagan'), tel: s.tel, name: s.to, sum: money(s.price, s.cur), p: canCost() && s.profUsd != null ? 'foyda ' + (s.pcur && s.pcur.indexOf('so') === 0 ? uzs(s.profUzs) : usd(s.profUsd)) : '', pc: 'var(--ok)', dot: '#D9A93E' }));
     ev.sort((x, y) => (x.t || 0) - (y.t || 0));
     const last = buys[buys.length - 1] || {};
     const inStock = buys.some(o => o.status === 'Ombor');
     body = `<div class="card col" style="gap:4px"><div style="font-size:17px;font-weight:800">${esc((last.brand || '') + ' ' + (last.model || ''))}</div><div class="tiny">IMEI ${esc(imeiPretty(f.imei))} · ${ev.length > 2 ? (buys.length) + ' marta aylangan' : ev.length + ' ta harakat'}</div><div><span class="badge ${inStock ? 'b-buy' : 'b-sale'}">${inStock ? 'Omborda' : 'Sotilgan'}</span></div></div>
-    <div class="col" style="gap:0">${ev.map((e, i) => `<div class="tl"><div class="rail"><div class="dot" style="background:${e.dot}"></div>${i < ev.length - 1 ? '<div class="ln"></div>' : ''}</div><div class="grow" style="padding-bottom:16px"><div class="row between"><span class="h2">${e.title}</span><span class="h2">${esc(e.sum)}</span></div><div class="tiny">${e.t ? dmy(e.t) : ''} · ${esc(e.who)}</div>${telLink(e.name || '', e.tel)}${e.p ? `<div class="tiny" style="color:${e.pc || 'var(--mut)'}">${esc(e.p)}</div>` : ''}</div></div>`).join('')}</div>
+    <div class="col" style="gap:0">${ev.map((e, i) => `<div class="tl"><div class="rail"><div class="dot" style="background:${e.dot}"></div>${i < ev.length - 1 ? '<div class="ln"></div>' : ''}</div><div class="grow" style="padding-bottom:16px"><div class="row between"><span class="h2">${e.title}</span><span class="h2">${esc(e.sum)}</span></div><div class="tiny">${e.t ? dmy(e.t) : ''} · ${esc(e.who)}</div>${telLink(e.name || '', e.tel)}${e.p ? `<div class="tiny" style="color:${e.pc || 'var(--mut)'}">${esc(e.p)}</div>` : ''}${e.si !== undefined ? `<button class="pill" style="margin-top:6px" onclick="openReceipt(${e.si})">🧾 Chek</button>` : ''}</div></div>`).join('')}</div>
     ${inStock && can('sotish') ? `<button class="btn" onclick="startForm('sotdim',{imei:'${esc(f.imei)}'})">Sotish</button>` : ''}`;
   } else if (q.length >= 3) {
     const seen = {}; const res = [];
