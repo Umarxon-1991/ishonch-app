@@ -1264,21 +1264,32 @@ async function remindOne(label) {
 // ── Mijozlarga eslatma ──
 SCREENS.eslatma = function () {
   const f = S.f; const st = S.d.settings;
-  if (!f.rm) { call('reminders', {}, true).then(x => { if (cur() === 'eslatma') { S.f.rm = x; S.f.sel = S.f.sel || {}; x.debtors.forEach(d => { if (d.linked && !d.muted) S.f.sel[d.label] = true; }); render(); } }).catch(e => toast(e.error, true)); return `${header('Mijozlarga eslatma')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
-  const ds = f.rm.debtors; const linked = ds.filter(d => d.linked); const un = ds.filter(d => !d.linked);
+  if (!f.rm) { call('reminders', {}, true).then(x => { if (cur() === 'eslatma') { S.f.rm = x; S.f.sel = S.f.sel || {}; x.debtors.forEach(d => { if (d.linked && !d.muted && d.due && dk(d.due) <= today()) S.f.sel[d.label] = true; }); render(); } }).catch(e => toast(e.error, true)); return `${header('Mijozlarga eslatma')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
+  const ds = f.rm.debtors; const linked = ds.filter(d => d.linked && !d.muted); const off = ds.filter(d => d.linked && d.muted); const un = ds.filter(d => !d.linked);
+  const bf = Number(st.remindBefore === undefined ? 1 : st.remindBefore), af = Number(st.remindAfter === undefined ? 1 : st.remindAfter);
   const n = linked.filter(d => f.sel[d.label]).length;
   const due = (d) => !d.due ? 'muddatsiz' : dk(d.due) < today() ? daysBetween(dk(d.due), today()) + ' kun o\'tdi' : dk(d.due) === today() ? 'bugun' : 'muddat ' + dm(d.due);
-  const how = { auto: ['Avto', 'b-nas'], qolda: ['Qo\'lda', 'b-buy'], tolov: ['To\'lov', 'b-sale'] };
+  const how = { auto: ['Avto', 'b-nas'], qolda: ['Qo\'lda', 'b-buy'], tolov: ['To\'lov', 'b-sale'], rad: ['Mijoz', 'b-gray'] };
   return `${header('Mijozlarga eslatma', 'Bot orqali qarzdor mijozlarga')}
-  <div class="card" style="padding:2px 14px"><button class="setrow" onclick="toggleSetting('notifyClients')"><div class="grow"><div>Avtomatik eslatma</div><div class="tiny">muddatga 3 kun qolganda, muddat kuni, kechiksa 1-kuni va har 3 kunda · 09:00</div></div><span class="switch ${st.notifyClients !== false ? 'on' : ''}"></span></button></div>
+  <div class="card" style="padding:2px 14px"><button class="setrow" onclick="toggleSetting('notifyClients')"><div class="grow"><div>Avtomatik eslatma</div><div class="tiny">har biri bir martadan, soat 09:00 da · qolganlari faqat qo'lda</div></div><span class="switch ${st.notifyClients !== false ? 'on' : ''}"></span></button>
+    ${st.notifyClients !== false ? `<button class="setrow" onclick="remindDaysSheet('remindBefore')"><div class="grow">Muddatdan oldin</div><b>${bf ? bf + ' kun oldin' : 'yubormaslik'}</b>${ICON.chev}</button>
+    <button class="setrow" onclick="remindDaysSheet('remindAfter')"><div class="grow">Muddat o'tgach (1 marta)</div><b>${af ? af + ' kundan keyin' : 'yubormaslik'}</b>${ICON.chev}</button>` : ''}</div>
+  <div class="tiny">Har bir xabar ostida mijoz uchun “🔕 Eslatma kerak emas” tugmasi bor: bossa, unga boshqa eslatma bormaydi (qayta yoqish: botga /eslatma).</div>
   <div class="sect">BOTGA ULANGAN QARZDORLAR · ${linked.length}</div>
-  ${linked.length ? `<div class="col">${linked.map(d => `<button class="item" onclick="S.f.sel[${esc(JSON.stringify(d.label))}]=!S.f.sel[${esc(JSON.stringify(d.label))}];render()"><span class="switch ${f.sel[d.label] ? 'on' : ''}" style="transform:scale(.8)"></span><div class="grow"><div class="t">${esc(d.name)}${d.muted ? ' <span class="badge b-gray">avto o\'chiq</span>' : ''}</div><div class="m">${esc(due(d))}</div></div><div class="s" style="color:var(--bad)">${debtStr(d.usd, d.uzs)}</div></button>`).join('')}</div>
+  ${linked.length ? `<div class="col">${linked.map(d => `<button class="item" onclick="S.f.sel[${esc(JSON.stringify(d.label))}]=!S.f.sel[${esc(JSON.stringify(d.label))}];render()"><span class="switch ${f.sel[d.label] ? 'on' : ''}" style="transform:scale(.8)"></span><div class="grow"><div class="t">${esc(d.name)}</div><div class="m">${esc(due(d))}</div></div><div class="s" style="color:var(--bad)">${debtStr(d.usd, d.uzs)}</div></button>`).join('')}</div>
   <button class="btn sm ghost" onclick="selAll()">${n === linked.length ? 'Hammasini bekor qilish' : 'Hammasini belgilash'}</button>` : '<div class="empty">Botga ulangan qarzdor yo\'q</div>'}
-  ${linked.length ? `<button class="btn gold" ${n ? '' : 'disabled'} onclick="sendReminders()">🔔 Eslatma yuborish (${n} kishi)</button><div class="tiny">Xabar: “Assalomu alaykum, [ism]! Eslatma: do'konimizdagi qarzingiz [summa]. To'lov muddati: [sana]” + do'kon nomi va telefoni.</div>` : ''}
+  ${linked.length ? `<button class="btn gold" ${n ? '' : 'disabled'} onclick="sendReminders()">🔔 Eslatma yuborish (${n} kishi)</button><div class="tiny">Xabar: “Hurmatli [ism], eslatib o'tamiz: do'konimizdagi qarzingiz [summa]. To'lov muddati [sana]. Imkoningiz bo'lganda to'lab qo'ysangiz, xursand bo'lamiz…” + do'kon nomi va telefoni. Faqat kerakli mijozlarni belgilang.</div>` : ''}
+  ${off.length ? `<div class="sect">ESLATMA O'CHIRILGAN · ${off.length}</div><div class="col">${off.map(d => `<div class="item"><div class="grow"><div class="t">${esc(d.name)}</div><div class="m">${esc(due(d))} · ${debtStr(d.usd, d.uzs)}</div></div><span class="badge b-gray">eslatma o'chiq</span></div>`).join('')}</div><div class="tiny">Mijoz o'zi o'chirgan yoki siz o'chirgansiz. Yoqish: Mijozlar → mijozni bosing.</div>` : ''}
   ${un.length ? `<div class="sect">BOTGA ULANMAGAN · ${un.length}</div><div class="col">${un.map(d => `<div class="item"><div class="grow"><div class="t">${esc(d.name)}</div><div class="m">${esc(due(d))} · ${debtStr(d.usd, d.uzs)}</div></div><button class="pill" onclick="inviteSheet(${esc(JSON.stringify(d.name))},'${esc(d.tel || '')}')">Taklif</button></div>`).join('')}</div>` : ''}
   <div class="sect">YUBORILGAN XABARLAR</div>
   <div class="col">${f.rm.log.length ? f.rm.log.map(e => `<div class="item"><span class="badge ${(how[e.how] || how.auto)[1]}">${(how[e.how] || how.auto)[0]}</span><div class="grow"><div class="t">${esc(e.name)}</div><div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.sum || '')}</div></div></div>`).join('') : '<div class="empty">Hali xabar yuborilmagan</div>'}</div>`;
 };
+function remindDaysSheet(k) {
+  const opts = k === 'remindBefore' ? [0, 1, 2, 3] : [0, 1, 3, 7];
+  const curv = Number(S.d.settings[k] === undefined ? 1 : S.d.settings[k]);
+  openSheet(`<div class="h2">${k === 'remindBefore' ? 'Muddatdan necha kun oldin?' : 'Muddat o\'tgach necha kundan keyin?'}</div>
+    ${opts.map(v => `<button class="setrow" onclick="closeSheet();saveSettings({${k}:${v}})"><div class="grow">${v ? v + (k === 'remindBefore' ? ' kun oldin' : ' kundan keyin') : 'Yubormaslik'}</div>${v === curv ? '<b>✓</b>' : ''}</button>`).join('')}`);
+}
 function selAll() { const ls = S.f.rm.debtors.filter(d => d.linked); const all = ls.every(d => S.f.sel[d.label]); ls.forEach(d => { S.f.sel[d.label] = !all; }); render(); }
 async function sendReminders() {
   const labels = Object.keys(S.f.sel).filter(k => S.f.sel[k] && S.f.rm.debtors.some(d => d.label === k && d.linked));
@@ -1348,7 +1359,7 @@ SCREENS.sozlamalar = function () {
     <button class="setrow" onclick="toggleSetting('notifyEvening')"><div class="grow"><div>Kechki hisobot</div><div class="tiny">har kuni 21:00</div></div>${sw('notifyEvening')}</button>
     <button class="setrow" onclick="toggleSetting('notifyDebts')"><div class="grow"><div>Qarz eslatmasi</div><div class="tiny">har kuni 09:00</div></div>${sw('notifyDebts')}</button>
     <button class="setrow" onclick="toggleSetting('notifyStale')"><div class="grow"><div>Uzoq turganlar</div><div class="tiny">${Number(st.staleDays) || 30} kun · dushanba 09:00</div></div>${sw('notifyStale')}</button>
-    <button class="setrow" onclick="go('eslatma')"><div class="grow"><div>Mijozlarga qarz eslatmasi</div><div class="tiny">${st.notifyClients !== false ? 'avtomatik · ' : 'o\'chiq · '}${(S.d.botTels || []).length} mijoz botda</div></div>${ICON.chev}</button>
+    <button class="setrow" onclick="go('eslatma')"><div class="grow"><div>Mijozlarga qarz eslatmasi</div><div class="tiny">${st.notifyClients !== false ? 'avtomatik, ko\'pi bilan 2 marta · ' : 'avtomatik o\'chiq · '}${(S.d.botTels || []).length} mijoz botda</div></div>${ICON.chev}</button>
     <button class="setrow" onclick="editSetting('staleDays','Necha kundan keyin “uzoq turgan”?')"><div class="grow">Uzoq turgan chegarasi</div><b>${Number(st.staleDays) || 30} kun</b>${ICON.chev}</button>
   </div>
   <div class="tiny" style="text-align:center">Jadvalda o'zgartirilgan ma'lumot ilovada darhol ko'rinadi (ilovani qayta ochganda yoki yangilaganda).</div>`;
