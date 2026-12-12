@@ -1278,30 +1278,57 @@ function subBlocked(e) {
     ${devTgLink(c) ? `<button class="btn gold" style="max-width:280px" onclick="openDev(${esc(JSON.stringify(c))})">Telegramda yozish</button>` : ''}
     <button class="btn ghost" style="max-width:280px" onclick="location.reload()">Qayta tekshirish</button></div>`;
 }
+const addD = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const addM = (k, n) => { const y = +k.slice(0, 4), m = +k.slice(5, 7) - 1 + n, d = +k.slice(8, 10), last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m, Math.min(d, last), 12)).toISOString().slice(0, 10); };
+const dDiff = (a, b) => Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5);
 SCREENS.obuna = function () {
   const f = S.f;
   if (!f.info) { call('subInfo', {}, true).then(i => { if (cur() === 'obuna') { S.f.info = i; S.f.m = S.f.m || 1; render(); } }).catch(e => toast(e.error, true)); return `${header('Ilova obunasi')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
   const i = f.info, s = i.sub;
-  const st = s.state === 'active' ? (s.trial ? ['Sinov muddati', 'b-nas'] : ['Faol', 'b-sale']) : s.state === 'grace' ? ['Muddati o\'tgan', 'b-exp'] : ['To\'xtatilgan', 'b-exp'];
-  const left = s.state === 'active' ? (s.days ? s.days + ' kun qoldi' : 'bugun oxirgi kun') : s.state === 'grace' ? s.graceLeft + ' kundan keyin to\'xtaydi' : 'to\'lov kutilmoqda';
+  const st = s.state === 'active' ? (s.trial ? ['Bepul sinov', 'b-nas'] : ['To\'langan', 'b-sale']) : s.state === 'grace' ? ['Muddati o\'tgan', 'b-exp'] : ['To\'xtatilgan', 'b-exp'];
+  const left = s.state === 'active' ? (s.days ? s.days + ' kun qoldi' : 'bugun oxirgi kun') : s.state === 'grace' ? s.graceLeft + ' kundan keyin ilova to\'xtaydi' : 'to\'lov kutilmoqda';
   const plan = i.plans.find(p => p.m === f.m) || i.plans[0];
+  // Sinov muddati: birinchi to'lovdan oldingi muddat
+  const asc = i.pays.slice().reverse();
+  const firstTrial = asc.find(p => p.prevTrial);
+  const trialEnd = s.trial ? s.until : firstTrial ? firstTrial.prev : (i.start ? addD(i.start, 5) : '');
+  const today = S.d.today;
+  const base = dDiff(today, s.until) > 5 ? today : addD(s.until, 1);
+  const newEnd = addD(addM(base, f.m || 1), -1);
+  const row = (l, v) => `<div class="row between" style="gap:10px"><span class="tiny">${l}</span><b style="text-align:right">${v}</b></div>`;
+  const payRow = (p) => p.months ? `<div class="item"><div class="grow"><div class="t">${p.months} oy · ${fmt(p.amount)} so'm</div>
+      ${row('To\'langan kun', dmy(p.t))}${row('Qaysi davr uchun', dmy10(p.from) + ' – ' + dmy10(p.until))}${p.note ? row('Izoh', esc(p.note)) : ''}</div></div>`
+    : `<div class="item"><div class="grow"><div class="t">Muddat qo'lda o'zgartirildi</div>${row('Qachon', dmy(p.t))}${row('Yangi muddat', dmy10(p.until) + ' gacha')}</div></div>`;
   return `${header('Ilova obunasi', 'Ilova xizmati to\'lovi')}
-  <div class="dark"><div class="row between"><span class="sub">Amal qiladi</span><span class="badge ${st[1]}">${st[0]}</span></div>
+  <div class="dark"><div class="row between"><span class="sub">Ilova ishlaydi</span><span class="badge ${st[1]}">${st[0]}</span></div>
     <div class="big">${dmy10(s.until)} gacha</div><div class="tiny">${left}</div></div>
-  <div class="card"><div class="tiny">Narxlar</div>${i.plans.map(p => `<div class="row between"><span>${p.m} oy</span><b>${fmt(p.p)} so'm</b></div>`).join('')}
-    <div class="tiny">Muddat o'tsa 5 kun ogohlantiriladi, keyin ilova to'xtatiladi. Ma'lumotlar o'chmaydi.</div></div>
+  <div class="card"><div class="tiny" style="font-weight:700">Narxlar</div>${i.plans.map(p => `<div class="row between"><span>${p.m} oy</span><b>${fmt(p.p)} so'm</b></div>`).join('')}
+    <div class="tiny">To'lov muddati o'tsa, ilova yana 5 kun ishlaydi (ogohlantirish bilan), keyin to'xtaydi. Ma'lumotlar o'chmaydi.</div></div>
   <div class="card"><div class="tiny">To'lov va savollar uchun</div><div class="h2">${esc(s.contact)}</div>${devTgLink(s.contact) ? `<button class="btn sm ghost" onclick="openDev(${esc(JSON.stringify(s.contact))})">Telegramda yozish</button>` : ''}</div>
-  ${i.dev ? `<div class="sect">DASTURCHI · TO'LOVNI YOZISH</div>
+  ${i.dev ? `<div class="sect">DASTURCHI UCHUN · PUL OLGANDA</div>
   <div class="card">
-    <div class="row" style="gap:6px">${i.plans.map(p => `<button class="pill ${f.m === p.m ? 'on' : ''}" style="${f.m === p.m ? 'background:var(--gold);color:var(--ink)' : ''}" onclick="S.f.m=${p.m};S.f.amt='';render()">${p.m} oy</button>`).join('')}</div>
-    <input id="subAmt" class="inp" inputmode="numeric" placeholder="Summa (so'm)" value="${esc(f.amt || fmt(plan.p))}" oninput="S.f.amt=this.value">
-    <input id="subNote" class="inp" placeholder="Izoh (ixtiyoriy)" value="${esc(f.note || '')}" oninput="S.f.note=this.value">
-    <button class="btn gold" onclick="subExtend(this)">+${f.m} oy · to'lovni yozish</button>
-    <div class="row" style="gap:6px"><input id="subDate" type="date" class="inp" value="${s.until}"><button class="btn sm ghost" style="width:auto" onclick="subSetDate(this)">Sanani qo'yish</button></div>
-    ${i.pays.length ? `<button class="btn sm ghost" onclick="subUndo(this)">Oxirgi yozuvni bekor qilish</button>` : ''}
-  </div>` : ''}
+    <div class="tiny">Do'kon egasi to'lov qilganda shu yerga yozing. Ilova muddati o'zi uzayadi va egaga botdan xabar boradi.</div>
+    <div class="tiny" style="font-weight:700">1. Necha oyga to'ladi?</div>
+    <div class="row" style="gap:6px">${i.plans.map(p => `<button class="pill" style="${f.m === p.m ? 'background:var(--gold);color:var(--ink)' : ''}" onclick="S.f.m=${p.m};S.f.amt='';render()">${p.m} oy</button>`).join('')}</div>
+    <div class="tiny" style="font-weight:700">2. Qancha pul berdi? (so'm)</div>
+    <input id="subAmt" class="inp" inputmode="numeric" value="${esc(f.amt || fmt(plan.p))}" oninput="S.f.amt=this.value">
+    <input id="subNote" class="inp" placeholder="Izoh, masalan: naqd / karta (ixtiyoriy)" value="${esc(f.note || '')}" oninput="S.f.note=this.value">
+    <div class="tiny">Saqlansa, ilova <b>${dmy10(newEnd)}</b> gacha ishlaydi (${dmy10(base)} dan ${f.m} oy).</div>
+    <button class="btn gold" onclick="subExtend(this)">To'lovni saqlash</button>
+  </div>
+  <button class="setrow" style="padding:6px 2px" onclick="S.f.fix=!S.f.fix;render()"><div class="grow tiny" style="font-weight:700">XATONI TUZATISH</div><span class="tiny">${f.fix ? 'yopish' : 'ochish'}</span></button>
+  ${f.fix ? `<div class="card">
+    <div class="tiny" style="font-weight:700">Muddatni qo'lda belgilash</div>
+    <div class="tiny">Masalan, bepul kun qo'shmoqchi bo'lsangiz yoki sana xato chiqsa. Ilova tanlangan kungacha ishlaydi. Pul yozilmaydi.</div>
+    <div class="row" style="gap:6px"><input id="subDate" type="date" class="inp" value="${s.until}"><button class="btn sm ghost" style="width:auto" onclick="subSetDate(this)">Saqlash</button></div>
+    ${i.pays.length ? `<div class="tiny" style="font-weight:700;margin-top:6px">Oxirgi yozuvni o'chirish</div>
+    <div class="tiny">Oxirgi to'lov xato yozilgan bo'lsa bosing. U tarixdan o'chadi va muddat avvalgi holatga (${dmy10(i.pays[0].prev)} gacha) qaytadi.</div>
+    <button class="btn sm ghost" onclick="subUndo(this)">Oxirgi yozuvni o'chirish</button>` : ''}
+  </div>` : ''}` : ''}
   <div class="sect">TO'LOVLAR TARIXI</div>
-  <div class="col">${i.pays.length ? i.pays.map(p => `<div class="item"><div class="grow"><div class="t">${p.months ? p.months + ' oy · ' + fmt(p.amount) + ' so\'m' : 'Sana o\'zgartirildi'}</div><div class="m">${dmy(p.t)} · ${p.from ? dmy10(p.from) + ' – ' : ''}${dmy10(p.until)}${p.note ? ' · ' + esc(p.note) : ''}</div></div></div>`).join('') : `<div class="empty">${i.start ? 'Sinov muddati ' + dmy10(i.start) + ' dan boshlangan' : 'Hali to\'lov yo\'q'}</div>`}</div>`;
+  <div class="col">${i.pays.map(payRow).join('')}
+    ${trialEnd ? `<div class="item"><div class="grow"><div class="t">Bepul sinov · 5 kun</div>${row('Davr', dmy10(i.start) + ' – ' + dmy10(trialEnd))}</div></div>` : ''}
+    ${!i.pays.length && !trialEnd ? '<div class="empty">Hali to\'lov yo\'q</div>' : ''}</div>`;
 };
 function sure(b) { if (b && !b.dataset.sure) { b.dataset.sure = 1; b.dataset.t = b.textContent; b.textContent = 'Rostdan? Yana bosing'; return false; } return true; }
 async function subDone(p) { const i = await p; S.f.info = i; if (S.d) S.d.sub = i.sub; render(); }
