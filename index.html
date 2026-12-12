@@ -123,7 +123,10 @@ const specStr = (o) => [o && o.mem ? o.mem : '', o && o.batt ? '🔋' + o.batt +
 function uzWordsToNum(t) {
   const U = { nol: 0, bir: 1, ikki: 2, uch: 3, "to'rt": 4, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, "to'qqiz": 9, toqqiz: 9 };
   const T = { "o'n": 10, on: 10, yigirma: 20, "o'ttiz": 30, ottiz: 30, qirq: 40, ellik: 50, oltmish: 60, yetmish: 70, sakson: 80, "to'qson": 90, toqson: 90 };
-  return String(t).toLowerCase().replace(/[ʻʼ‘’`]/g, "'").replace(/[a-z']+(?:\s+[a-z']+)*/g, (ph) => {
+  t = String(t).toLowerCase().replace(/[\u02bb\u02bc\u2018\u2019`]/g, "'")
+    .replace(/(\d)([a-z\u0430-\u044f])/g, '$1 $2').replace(/([a-z\u0430-\u044f'])(\d)/g, '$1 $2')
+    .replace(/([a-z'])ga\b/g, '$1 ga');
+  return t.replace(/[a-z']+(?:\s+[a-z']+)*/g, (ph) => {
     const w = ph.split(/\s+/); const out = []; let cur = null;
     const flush = () => { if (cur !== null) { out.push(String(cur)); cur = null; } };
     w.forEach(x => {
@@ -156,7 +159,7 @@ function micFill(id, after) {
   try {
     const r = new SR(); r.lang = 'uz-UZ'; r.interimResults = false; r.maxAlternatives = 1;
     toast('Gapiring…');
-    r.onresult = (e) => { let t = e.results[0][0].transcript || ''; if (after === 'mem') t = memNorm(t); el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); if (after === 'mem') { S.f.mem = t; } else el.dispatchEvent(new Event('blur')); toast('Yozildi: ' + t); };
+    r.onresult = (e) => { let t = e.results[0][0].transcript || ''; if (after === 'mem') t = memNorm(t); el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); if (after === 'mem') { S.f.mem = t; } else if (id === 'model') { S.f.model = t; tidyModel(); } else el.dispatchEvent(new Event('blur')); toast('Yozildi: ' + t); };
     r.onerror = (e) => { toast(e.error === 'not-allowed' ? 'Mikrofonga ruxsat yo\'q. Klaviaturadagi 🎤 tugmasidan foydalaning.' : 'Ovoz tanilmadi. Klaviaturadagi 🎤 tugmasini sinab ko\'ring.', true); el.focus(); };
     r.start();
   } catch (e) { toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); el.focus(); }
@@ -1036,7 +1039,23 @@ function updModels() {
   box.innerHTML = hit.map(k => `<button type="button" class="chip" onmousedown="event.preventDefault()" onclick="pickModel(${esc(JSON.stringify(all[k]))})">${esc(all[k])}</button>`).join('');
 }
 function pickModel(m) { S.f.model = m; const i = $('model'); if (i) i.value = m; updModels(); }
+function tidyModel() {
+  let m = String(S.f.model || '').trim().replace(/\s+/g, ' '); if (!m) return;
+  const brands = (S.d.brands || []).slice().sort((a, b) => b.length - a.length);
+  const low = m.toLowerCase();
+  let br = brands.find(b => low === b.toLowerCase() || low.startsWith(b.toLowerCase() + ' '));
+  if (br) m = m.slice(br.length).trim();
+  if (!br && /^(iphone|айфон)/i.test(m)) br = brands.find(b => /apple/i.test(b)) || 'Apple';
+  if (!br && /^galaxy\b/i.test(m)) br = brands.find(b => /samsung/i.test(b));
+  if (!br && /^(redmi|poco)\b/i.test(m)) br = brands.find(b => b.toLowerCase() === m.split(' ')[0].toLowerCase()) || brands.find(b => /xiaomi/i.test(b));
+  if (br && S.f.brand !== br) S.f.brand = br; else if (br) br = null;
+  if (m === m.toLowerCase() || m === m.toUpperCase()) { // ovoz/klaviaturadan kelgan: chiroyli ko'rinish
+    m = m.toLowerCase().split(' ').map(w => w === 'iphone' ? 'iPhone' : /^(pro|max|plus|ultra|mini|lite|fe|se|note|edge|fold|flip|galaxy|redmi|poco)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : /\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ').replace(/\bFe\b/, 'FE').replace(/\bSe\b/, 'SE');
+  }
+  const brChanged = br && S.f._brSet !== br; if (m !== S.f.model || brChanged) { S.f.model = m; S.f._brSet = br; const a = document.activeElement && document.activeElement.id; render(); if (a && $(a)) $(a).focus(); }
+}
 function fixModel() {
+  tidyModel();
   const k = (S.f.model || '').trim().toLowerCase().replace(/\s+/g, ' '); const all = modelList();
   if (k && all[k] && all[k] !== S.f.model) pickModel(all[k]);
   const box = $('modelSug'); if (box && document.activeElement !== $('model')) box.innerHTML = '';
@@ -1061,7 +1080,7 @@ SCREENS.oldim = function () {
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
   <div class="row" style="gap:10px;align-items:flex-start">
-    <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" style="padding-right:44px" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value" onblur="this.value=memNorm(this.value);S.f.mem=this.value">${micBtn('mem', 'mem')}</div></label>
+    <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" style="padding-right:44px" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value;clearTimeout(window._mn);const el=this;window._mn=setTimeout(()=>{const n=memNorm(el.value);if(n.indexOf('/')>0&&n!==el.value){el.value=n;S.f.mem=n;}},1200)" onblur="this.value=memNorm(this.value);S.f.mem=this.value">${micBtn('mem', 'mem')}</div></label>
     <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="87" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
   </div>
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
