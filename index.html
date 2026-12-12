@@ -1096,7 +1096,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.12-d';
+const APP_VER = '12.12-e';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -1146,41 +1146,84 @@ async function openScanner(multi) {
   closeScanner();
   const ov = document.createElement('div'); ov.id = 'scan';
   ov.style.cssText = 'position:fixed;inset:0;z-index:999;background:#000;display:flex;flex-direction:column';
-  const tip = (multi === true ? 'Qutilarni birin-ketin ko\'rsating. ' : '') + 'Kamerani 10–15 sm ga yaqinlashtiring: bitta shtrix-kod ramkani eniga to\'ldirsin.';
+  const tip = (multi === true ? 'Qutilarni birin-ketin ko\'rsating. ' : '') + 'Kodni ramkaga to\'g\'rilang. Xira bo\'lsa, telefonni 20 sm ga uzoqlashtiring va ekranga bir bosing (fokus).';
   ov.innerHTML = `<div style="position:relative;flex:1;overflow:hidden"><video id="scanv" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>
   <div style="position:absolute;left:10%;right:10%;top:25%;height:50%;border:3px solid #D9A93E;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.3)"></div>
   <div id="scanmsg" style="position:absolute;left:0;right:0;top:16px;text-align:center;color:#fff;font-weight:700;padding:0 16px">${tip}</div></div>
   <div style="background:#1C1A17;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px">
   ${multi ? '<div id="scancnt" style="color:#D9A93E;font-weight:800;text-align:center">Savatda: ' + (f.cart || []).length + ' ta</div>' : ''}
-  <div style="display:flex;gap:10px"><label class="btn" style="flex:1;display:flex;align-items:center;justify-content:center;background:transparent;color:#fff;border:1.5px solid #777">📸 Rasmga olib<input type="file" accept="image/*" capture="environment" style="display:none" onchange="scanFile(this.files[0])"></label><button class="btn gold" style="flex:1" onclick="closeScanner();render()">${multi ? 'Tayyor' : 'Yopish'}</button></div></div>`;
+  <div style="display:flex;gap:10px"><label class="btn" style="flex:1;display:flex;align-items:center;justify-content:center;background:transparent;color:#aaa;border:1.5px solid #555;font-size:14px">🖼 Galereyadan<input type="file" accept="image/*" capture="environment" style="display:none" onchange="scanFile(this.files[0])"></label><button class="btn gold" style="flex:1" onclick="closeScanner();render()">${multi ? 'Tayyor' : 'Yopish'}</button></div></div>`;
   document.body.appendChild(ov);
   SCAN = { multi, seen: {}, stop: [], dbg: { eng: '…', fr: 0, res: '', err: '', last: '' } };
   const msg = (t) => { const m = $('scanmsg'); if (m) m.textContent = t; };
   const dbgEl = document.createElement('div'); dbgEl.id = 'scandbg';
   dbgEl.style.cssText = 'position:absolute;left:8px;right:8px;bottom:70px;color:#bbb;font:11px/1.3 monospace;text-align:center;text-shadow:0 0 3px #000';
   ov.firstElementChild.appendChild(dbgEl);
-  const showDbg = () => { if (!SCAN) return; const d = SCAN.dbg; dbgEl.textContent = 'v' + APP_VER + ' · ' + d.eng + ' · ' + d.res + ' · kadr ' + d.fr + (d.last ? ' · o\'qildi: ' + d.last : '') + (d.err ? ' · xato: ' + d.err : ''); };
+  const showDbg = () => { if (!SCAN) return; const d = SCAN.dbg; dbgEl.textContent = 'v' + APP_VER + ' · ' + d.eng + ' · ' + d.res + ' · ' + (d.cam || '') + ' · kadr ' + d.fr + (d.ph ? ' · foto ' + d.ph : '') + (d.last ? ' · o\'qildi: ' + d.last : '') + (d.err ? ' · xato: ' + d.err : ''); };
   SCAN.showDbg = showDbg; showDbg();
   loadZx().then(showDbg, showDbg);
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false });
+  const v = $('scanv');
+  const cv = document.createElement('canvas'); const ctx = cv.getContext('2d', { willReadFrequently: true });
+  let cam = null; // {stream, track, caps, ic}
+  const stopCam = () => { if (cam) { cam.stream.getTracks().forEach(t => t.stop()); cam = null; } const z = $('scanzoom'); if (z) z.remove(); };
+  SCAN.stop.push(stopCam);
+  const startCam = async (deviceId) => {
+    stopCam();
+    const video = deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } } : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } };
+    const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     if (!SCAN) { stream.getTracks().forEach(t => t.stop()); return; }
-    SCAN.stop.push(() => stream.getTracks().forEach(t => t.stop()));
-    const v = $('scanv'); v.srcObject = stream; await v.play().catch(() => {});
     const track = stream.getVideoTracks()[0];
     let caps = {}; try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+    cam = { stream, track, caps, ic: null, label: track.label || '' };
+    try { if (window.ImageCapture) cam.ic = new ImageCapture(track); } catch (e) {}
+    v.srcObject = stream; await v.play().catch(() => {});
     try { if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+    SCAN.dbg.cam = (cam.label.match(/camera2 \d+|\d+/) || [cam.label.slice(0, 12)])[0] + (caps.focusMode ? ' f:' + caps.focusMode.join('/') : '') + (cam.ic ? ' ic' : '');
     if (caps.zoom && caps.zoom.max > 1) { // yaqinlashtirish tugmalari
       const zs = [1, 2, 3].filter(z => z <= caps.zoom.max + 0.01);
       const box = document.createElement('div'); box.id = 'scanzoom';
       box.style.cssText = 'position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:10px';
       box.innerHTML = zs.map(z => `<button data-z="${z}" style="width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-weight:800">${z}x</button>`).join('');
-      $('scanv').parentNode.appendChild(box);
+      v.parentNode.appendChild(box);
       const setZ = async (z) => { try { await track.applyConstraints({ advanced: [{ zoom: Math.max(caps.zoom.min || 1, z) }] }); } catch (e) {} box.querySelectorAll('button').forEach(b => { const on = +b.dataset.z === z; b.style.background = on ? '#D9A93E' : 'rgba(0,0,0,.55)'; b.style.color = on ? '#1C1A17' : '#fff'; }); };
-      box.querySelectorAll('button').forEach(b => b.onclick = () => setZ(+b.dataset.z));
-      setZ(zs.indexOf(2) >= 0 ? 2 : 1);
+      box.querySelectorAll('button').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); setZ(+b.dataset.z); });
+      setZ(1);
     }
-    const cv = document.createElement('canvas'); const ctx = cv.getContext('2d', { willReadFrequently: true });
+    SCAN.showDbg();
+  };
+  // Orqa kameralar ro'yxati: ba'zi telefonlarda keng burchakli kamera yaqindan fokus qilmaydi — almashtirish tugmasi
+  const camSwitch = async () => {
+    let devs = [];
+    try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && !/front|old|селфи|user/i.test(d.label)); } catch (e) {}
+    if (devs.length < 2 || !SCAN) return;
+    const btn = document.createElement('button'); btn.id = 'scancam';
+    btn.style.cssText = 'position:absolute;right:12px;top:70px;border:0;border-radius:20px;padding:8px 12px;background:rgba(0,0,0,.6);color:#fff;font-weight:800;font-size:13px';
+    const cur = () => Math.max(0, devs.findIndex(d => cam && cam.track.getSettings && d.deviceId === cam.track.getSettings().deviceId));
+    const lbl = () => { btn.textContent = '🔄 Kamera ' + (cur() + 1) + '/' + devs.length; };
+    btn.onclick = async (ev) => { ev.stopPropagation(); const nx = devs[(cur() + 1) % devs.length]; try { await startCam(nx.deviceId); localStorage.setItem('scanCam', nx.deviceId); } catch (e) { SCAN.dbg.err = 'kamera: ' + (e.message || e); } lbl(); SCAN && SCAN.showDbg(); };
+    v.parentNode.appendChild(btn); lbl();
+  };
+  // Aniq surat (avtofokus bilan): ekranga bosilganda va har ~2 soniyada
+  let snapBusy = false;
+  const snap = async (manual) => {
+    if (!cam || !cam.ic || snapBusy || !SCAN) return;
+    snapBusy = true;
+    try {
+      if (manual) msg('Fokuslanyapti…');
+      const blob = await cam.ic.takePhoto();
+      SCAN && (SCAN.dbg.ph = (SCAN.dbg.ph || 0) + 1);
+      const codes = await readCodes(blob);
+      if (SCAN && codes.length) { SCAN.dbg.last = codes.map(c => String(c.text).slice(0, 18)).join(' | '); scanHit(codes); }
+      else if (manual) msg('Kod topilmadi. Telefonni biroz uzoqlashtirib, qayta bosing.');
+    } catch (e) { if (SCAN) SCAN.dbg.err = 'foto: ' + String(e && e.message || e).slice(0, 50); }
+    snapBusy = false; SCAN && SCAN.showDbg();
+  };
+  v.parentNode.addEventListener('click', () => snap(true));
+  try {
+    const saved = localStorage.getItem('scanCam');
+    try { await startCam(saved || null); } catch (e) { if (saved) { localStorage.removeItem('scanCam'); await startCam(null); } else throw e; }
+    if (!SCAN) return;
+    camSwitch();
     let alive = true, fails = 0, n = 0; SCAN.stop.push(() => { alive = false; });
     const tick = async () => {
       if (!alive) return;
@@ -1196,14 +1239,15 @@ async function openScanner(multi) {
           if (!SCAN) return;
           SCAN.dbg.fr++; SCAN.dbg.res = W + '×' + H;
           if (codes.length) { SCAN.dbg.last = codes.map(c => String(c.text).slice(0, 18)).join(' | '); scanHit(codes); }
+          else if (n % 16 === 0) snap(false);
           if (SCAN) SCAN.showDbg();
         }
-      } catch (e) { if (SCAN) { SCAN.dbg.err = String(e && e.message || e).slice(0, 80); SCAN.showDbg(); } if (++fails === 3) msg('Skaner ishlamadi. “Rasmga olib” tugmasini bosing.'); }
+      } catch (e) { if (SCAN) { SCAN.dbg.err = String(e && e.message || e).slice(0, 80); SCAN.showDbg(); } if (++fails === 3) msg('Skaner ishlamadi. Pastdagi “Galereyadan” tugmasini sinab ko\'ring.'); }
       setTimeout(tick, 120);
     };
     tick();
   } catch (e) {
-    msg('Kamera ochilmadi: ' + (e && e.name === 'NotAllowedError' ? 'ruxsat berilmadi. Telegram sozlamalarida kameraga ruxsat bering yoki “Rasmga olib” tugmasini bosing.' : (e.message || e)));
+    msg('Kamera ochilmadi: ' + (e && e.name === 'NotAllowedError' ? 'ruxsat berilmadi. Telegram sozlamalarida kameraga ruxsat bering.' : (e.message || e)));
   }
 }
 async function scanFile(file) {
