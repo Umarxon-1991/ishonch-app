@@ -416,7 +416,7 @@ function recordRow(r) {
 }
 
 // ───────────── Yozuvni tahrirlash / o'chirish (faqat egasi) ─────────────
-const REC_NAME = { olingan: 'Xarid', sotilgan: 'Sotuv', nasiya: 'Nasiya', qarz: 'Qarzlarim', xarajat: 'Xarajat', kurs: 'Kurs' };
+const REC_NAME = { olingan: 'Xarid', sotilgan: 'Sotuv', nasiya: 'Nasiya', qarz: 'Qarzlarim', xarajat: 'Xarajat', kurs: 'Kurs', mijoz: 'Mijoz' };
 const KIND_REC = { Sotildi: 'sotilgan', Olindi: 'olingan', Nasiya: 'nasiya', Xarajat: 'xarajat' };
 function recSrc(kind) {
   return ({ olingan: S.d.olingan, sotilgan: S.d.sotilgan, nasiya: S.d.nasiya && S.d.nasiya.moves, qarz: S.d.qarzlarim && S.d.qarzlarim.moves, xarajat: S.d.xarajat })[kind] || [];
@@ -519,7 +519,7 @@ SCREENS.jurnal = function () {
   const val = (v) => v && typeof v === 'object' && v.$d !== undefined ? dmy(v.$d) : (typeof v === 'number' && v > 999 ? fmt(v) : String(v === '' ? '—' : v));
   return `${header('O\'zgarishlar tarixi', 'Tahrir va o\'chirishlar · oxirgi 200 ta')}
   <div class="col">${f.log.length ? f.log.map(e => {
-    const ch = e.act === 'edit' && e.before ? Object.keys(e.after).map(c => val(e.before[c]) + ' → ' + val(e.after[c])).join('; ') : '';
+    const ch = e.act === 'edit' && e.before ? Object.keys(e.after).map(c => e.kind === 'mijoz' && c === '3' ? (telPretty(String(e.before[c])) || '—') + ' → ' + (telPretty(String(e.after[c])) || '—') : val(e.before[c]) + ' → ' + val(e.after[c])).join('; ') : '';
     return `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
       ${e.act === 'del' ? (e.restored ? '<span class="badge b-gray">Tiklangan</span>' : `<button class="pill" onclick="recRestore('${esc(e.id)}')">Tiklash</button>`) : ''}</div>`;
   }).join('') : '<div class="empty">Hali o\'zgarish yo\'q</div>'}</div>
@@ -1010,7 +1010,7 @@ SCREENS.nasiya = function () {
   const over = debtors.filter(s => s.status === 'Qarzdor' && s.due && dk(s.due) < t).length;
   const list = (f.t === 'q' ? debtors : closed).filter(s => !f.q || s.label.toLowerCase().indexOf(f.q.toLowerCase()) >= 0);
   S.f.list = list;
-  return `${header('Nasiya')}
+  return `${header('Nasiya', '', isOwner() ? `<button class="pill" onclick="go('mijozlar')">Mijozlar</button>` : '')}
   <div class="seg"><button class="${f.t === 'q' ? 'on' : ''}" onclick="S.f.t='q';render()">Qarzdorlar · ${debtors.length}</button><button class="${f.t === 'y' ? 'on' : ''}" onclick="S.f.t='y';render()">Yopilgan · ${closed.length}</button></div>
   <div class="dark"><div class="sub">Mijozlardagi jami qarz</div><div class="big" style="color:var(--bad-dk)">${tu ? usd(tu) : (tz ? '' : '$0')}</div>${tz ? `<div style="font-size:18px;font-weight:800;color:var(--bad-dk)">${tu ? '+ ' : ''}${uzs(tz)}</div>` : ''}
   <div class="row" style="gap:8px"><div class="tile"><div class="l">Qarzdorlar</div><div class="v">${debtors.filter(s => s.status === 'Qarzdor').length} kishi</div></div><div class="tile"><div class="l">Muddati o'tgan</div><div class="v" style="color:${over ? 'var(--bad-dk)' : 'inherit'}">${over} ta</div></div></div></div>
@@ -1197,6 +1197,62 @@ async function decide(id, ok) {
   } catch (e) { toast(e.error, true); }
 }
 
+// ── Mijozlar (faqat egasi) ──
+SCREENS.mijozlar = function () {
+  const f = S.f; const q = (f.q || '').toLowerCase(); const qd = digits(f.q || '');
+  const nas = (S.d.nasiya && S.d.nasiya.summary) || []; const qz = (S.d.qarzlarim && S.d.qarzlarim.summary) || [];
+  const list = S.d.clients.filter(c => !q || c.name.toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && String(c.tel).indexOf(qd) >= 0))
+    .slice().sort((a, b) => a.name.localeCompare(b.name));
+  const row = (c) => {
+    const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l);
+    const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
+    return `<div class="item" role="button" tabindex="0" onclick="clientSheet('${esc(c.id)}')"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
+  };
+  return `${header('Mijozlar', S.d.clients.length + ' ta', `<button class="pill" onclick="clientNewSheet()">+ Yangi</button>`)}
+  <input id="mq" class="inp" placeholder="Ism yoki raqam bo'yicha qidirish" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._mq);window._mq=setTimeout(()=>{render();const i=$('mq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
+  <div class="col">${list.length ? list.map(row).join('') : '<div class="empty">Mijoz topilmadi</div>'}</div>
+  <div class="tiny">Mijozni bossangiz: ismi va raqamini tuzatish yoki o'chirish. Ism o'zgarsa ham nasiya va qarzlari saqlanadi.</div>`;
+};
+function clientSheet(id) {
+  const c = clientById(id); if (!c) return toast('Mijoz topilmadi', true);
+  const nm = ((S.d.nasiya && S.d.nasiya.moves) || []).filter(m => m.id === id).length;
+  const qm = ((S.d.qarzlarim && S.d.qarzlarim.moves) || []).filter(m => m.id === id).length;
+  const used = nm || qm;
+  openSheet(`<div class="row"><div class="logo">${esc(initials(c.name))}</div><div class="grow"><div class="h2">${esc(c.name)}</div>${telLink(c.name, c.tel)}</div></div>
+    ${used ? `<div class="tiny">${[nm ? nm + ' ta nasiya' : '', qm ? qm + ' ta qarz' : ''].filter(Boolean).join(', ')} harakati bor</div>` : ''}
+    ${fIn('c_name', 'Ism', c.name)}
+    ${fIn('c_tel', 'Telefon (+998)', c.tel ? telPretty(c.tel).replace('+998 ', '') : '', 'inputmode="numeric" placeholder="90 123 45 67"')}
+    <button class="btn gold" onclick="clientSave('${esc(id)}')">Saqlash</button>
+    ${used ? '<div class="tiny">Nasiya yoki qarz harakati bor mijozni o\'chirib bo\'lmaydi (qarz hisobi buzilmasin). Ismi va raqamini tuzatish mumkin.</div>' : `<button class="btn red" onclick="clientDel('${esc(id)}')">Mijozni o'chirish</button><div class="tiny">O'chirilgan mijozni Sozlamalar → O'zgarishlar tarixi'dan tiklash mumkin.</div>`}`);
+}
+async function clientSave(id) {
+  const name = $('c_name').value.trim(); let tel = digits($('c_tel').value);
+  if (tel.length === 12 && tel.indexOf('998') === 0) tel = tel.slice(3);
+  if (!name) return toast('Ismni yozing', true);
+  if (tel && tel.length !== 9) return toast('Telefon raqami 9 xonali bo\'lsin', true);
+  try {
+    const r = await call('clientEdit', { id, name, tel });
+    closeSheet(); toast(r.changed ? 'Saqlandi ✅' : 'Hech narsa o\'zgarmadi');
+    if (r.changed) afterRecChange();
+  } catch (e) { toast(e.error, true); }
+}
+async function clientDel(id) {
+  const b = event && event.target;
+  if (b && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Rostdan o\'chirilsinmi? Yana bosing'; return; }
+  try { await call('clientDel', { id }); closeSheet(); toast('Mijoz o\'chirildi'); afterRecChange(); } catch (e) { toast(e.error, true); }
+}
+function clientNewSheet() {
+  openSheet(`<div class="h2">Yangi mijoz</div>${fIn('c_name', 'Ism', '')}${fIn('c_tel', 'Telefon (+998)', '', 'inputmode="numeric" placeholder="90 123 45 67"')}
+    <button class="btn gold" onclick="clientAdd()">Qo'shish</button><button class="btn ghost" onclick="closeSheet()">Bekor qilish</button>`);
+}
+async function clientAdd() {
+  const name = $('c_name').value.trim(); let tel = digits($('c_tel').value);
+  if (tel.length === 12 && tel.indexOf('998') === 0) tel = tel.slice(3);
+  if (!name) return toast('Ismni yozing', true);
+  if (tel && tel.length !== 9) return toast('Telefon raqami 9 xonali bo\'lsin', true);
+  try { await call('addClient', { name, tel }); closeSheet(); toast('Mijoz qo\'shildi ✅'); afterRecChange(); } catch (e) { toast(e.error, true); }
+}
+
 // ── Sozlamalar ──
 SCREENS.sozlamalar = function () {
   const st = S.d.settings; const r = currentRate();
@@ -1218,6 +1274,7 @@ SCREENS.sozlamalar = function () {
   </div>
   <div class="sect">MA'LUMOTLAR</div>
   <div class="card" style="padding:2px 14px">
+    <button class="setrow" onclick="go('mijozlar')"><div class="grow">Mijozlar</div><b>${S.d.clients.length} ta</b>${ICON.chev}</button>
     <button class="setrow" onclick="go('jurnal')"><div class="grow">O'zgarishlar tarixi</div><b>tahrir · o'chirish</b>${ICON.chev}</button>
     <button class="setrow" onclick="openSheetUrl()"><div class="grow">Google Sheets</div><span class="badge b-sale">Ulangan</span>${ICON.chev}</button>
     <button class="setrow" onclick="reload().then(()=>toast('Yangilandi'))"><div class="grow">Ma'lumotni yangilash</div>${ICON.chev}</button>
@@ -1356,7 +1413,7 @@ function syncBadge(on) {
   if (on && !el) { el = document.createElement('div'); el.id = 'sync'; el.style.cssText = 'position:fixed;top:8px;right:10px;z-index:30;background:#1C1A17;color:#D9A93E;font-size:11px;font-weight:800;padding:6px 10px;border-radius:999px;display:flex;gap:6px;align-items:center'; el.innerHTML = '<span class="spin" style="width:12px;height:12px;border-width:2px"></span>yangilanmoqda'; document.body.appendChild(el); }
   if (!on && el) el.remove();
 }
-const LIVE = ['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor'];
+const LIVE = ['home', 'nasiya', 'qarzlarim', 'hisobot', 'ombor', 'mijozlar'];
 function safeRender() {
   if (!S.d || S.busy || $('sheetbg') || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
   if (LIVE.indexOf(cur()) >= 0) render();
