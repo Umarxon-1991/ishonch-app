@@ -114,7 +114,12 @@ const S = {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (n) => { n = Number(n) || 0; const s = String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); return (n < -0.5 ? '−' : '') + s; };
-const usd = (n) => (Number(n) < -0.5 ? '−$' : '$') + fmt(Math.abs(Number(n) || 0));
+// Dollar sentlari bilan: 34,56 (butun bo'lsa sentsiz)
+const fmt2 = (n) => { n = Number(n) || 0; const a = Math.round(Math.abs(n) * 100) / 100; const i = Math.floor(a), c = Math.round((a - i) * 100); return (n < -0.005 ? '−' : '') + fmt(i) + (c ? ',' + String(c).padStart(2, '0') : ''); };
+const usd = (n) => (Number(n) < -0.005 ? '−$' : '$') + fmt2(Math.abs(Number(n) || 0));
+// Xotira va batareya: "128GB · 🔋87%"
+const specStr = (o) => [o && o.mem ? o.mem : '', o && o.batt ? '🔋' + o.batt + '%' : ''].filter(Boolean).join(' · ');
+const memNorm = (v) => { v = String(v || '').trim().toUpperCase().replace(/\s+/g, ''); if (!v) return ''; if (/^\d+$/.test(v)) return Number(v) <= 4 ? v + 'TB' : v + 'GB'; if (/^\d+(GB|TB)$/.test(v)) return v; if (/^\d+G$/.test(v)) return v + 'B'; if (/^\d+T$/.test(v)) return v + 'B'; return v; };
 const uzs = (n) => fmt(n) + ' so\'m';
 const money = (n, cur) => cur === 'USD' ? usd(n) : uzs(n);
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -429,7 +434,7 @@ function todayRecords(a, b) {
   a = a || today(); b = b || a;
   const out = [];
   S.d.sotilgan.filter(s => inRange(s.t, a, b)).forEach(s => out.push({ t: s.t, kind: 'Sotildi', cls: 'b-sale', title: (s.brand + ' ' + s.model).trim() || 'IMEI ' + s.imei, meta: 'IMEI …' + s.imei.slice(-4) + (s.to ? ' · ' + s.to : '') + (s.rate ? ' · kurs ' + fmt(s.rate) : ''), sum: money(s.price, s.cur), imei: s.imei, r: s.r }));
-  S.d.olingan.filter(o => inRange(o.t, a, b)).forEach(o => out.push({ t: o.t, kind: 'Olindi', cls: 'b-buy', title: o.brand + ' ' + o.model, meta: 'IMEI …' + o.imei.slice(-4) + (o.from ? ' · ' + o.from : '') + ' · ' + o.cond, sum: o.price != null ? money(o.price, o.cur) : '', imei: o.imei, r: o.r }));
+  S.d.olingan.filter(o => inRange(o.t, a, b)).forEach(o => out.push({ t: o.t, kind: 'Olindi', cls: 'b-buy', title: o.brand + ' ' + o.model, meta: 'IMEI …' + o.imei.slice(-4) + (specStr(o) ? ' · ' + specStr(o) : '') + (o.from ? ' · ' + o.from : '') + ' · ' + o.cond, sum: o.price != null ? money(o.price, o.cur) : '', imei: o.imei, r: o.r }));
   if (S.d.nasiya) S.d.nasiya.moves.filter(m => inRange(m.t, a, b)).forEach(m => out.push({ t: m.t, kind: 'Nasiya', cls: 'b-nas', title: m.label.split(' · ')[0], meta: m.amal, sum: money(m.sum, m.cur), r: m.r }));
   (S.d.xarajat || []).filter(x => inRange(x.t, a, b)).forEach(x => out.push({ t: x.t, kind: 'Xarajat', cls: 'b-exp', title: x.type, meta: x.note || '', sum: money(x.sum, x.cur), r: x.r }));
   return out.sort((x, y) => y.t - x.t);
@@ -481,7 +486,7 @@ function recMenu(kind, r, t, noHist) {
 const segHtml = (id, opts, val) => `<div class="seg" id="${id}" data-v="${esc(val)}">${opts.map(o => `<button class="${o[0] === val ? 'on' : ''}" onclick="segPick(this,'${esc(o[0])}')">${esc(o[1])}</button>`).join('')}</div>`;
 function segPick(b, v) { const p = b.parentNode; p.dataset.v = v; Array.from(p.children).forEach(c => c.classList.toggle('on', c === b)); }
 const fIn = (id, label, val, extra) => `<label class="f">${label}<input id="${id}" class="inp" autocomplete="off" value="${esc(val == null ? '' : val)}" ${extra || ''}></label>`;
-const fMoney = (val) => fIn('e_sum', 'Summa', val ? fmt(val) : '', 'inputmode="decimal" oninput="fmtMoneyInput(this)"');
+const fMoney = (val) => fIn('e_sum', 'Summa', val ? fmt2(val) : '', 'inputmode="decimal" oninput="fmtMoneyInput(this)"');
 const fCur = (val) => `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div>${segHtml('e_cur', [['USD', 'USD'], ['SUM', 'SUM']], val || 'USD')}</div>`;
 const fTel = (val) => fIn('e_tel', 'Telefon (+998)', val ? telPretty(val) : '', 'inputmode="numeric" placeholder="90 123 45 67"');
 function recEditSheet(kind, r, t) {
@@ -494,6 +499,7 @@ function recEditSheet(kind, r, t) {
       ${fIn('e_model', 'Model', x.model)}
       ${fIn('e_imei', 'IMEI', x.imei, 'inputmode="numeric" maxlength="15"' + (sold ? ' disabled' : ''))}
       ${fIn('e_imei2', 'IMEI 2 (ixtiyoriy)', x.imei2, 'inputmode="numeric" maxlength="15"')}
+      <div class="row" style="gap:10px">${fIn('e_mem', 'Xotira', x.mem || '', 'placeholder="128GB"')}${fIn('e_batt', 'Batareya %', x.batt || '', 'inputmode="numeric" maxlength="3"')}</div>
       <div class="col"><div class="tiny" style="font-weight:700">Holati</div>${segHtml('e_cond', [['A/U', 'A/U'], ['B/U', 'B/U']], x.cond || 'A/U')}</div>
       ${fCur(x.cur)}${fMoney(x.price)}
       ${fIn('e_from', 'Kimdan', x.from)}${fTel(x.tel)}${fIn('e_note', 'Izoh', x.note)}`;
@@ -518,6 +524,7 @@ async function recSave(kind, r, t) {
   const d = {};
   if ($('e_cur')) { d.cur = v('e_cur'); d.sum = numVal(v('e_sum')); if (!d.sum) return toast('Summani kiriting', true); }
   if (kind === 'olingan') {
+    d.mem = memNorm(v('e_mem')); d.batt = digits(v('e_batt')); if (d.batt && (+d.batt < 1 || +d.batt > 100)) return toast('Batareya 1 dan 100 gacha bo\'lsin', true); d.batt = d.batt ? Number(d.batt) : '';
     Object.assign(d, { brand: v('e_brand'), model: v('e_model').trim(), imei2: digits(v('e_imei2')), cond: v('e_cond'), from: v('e_from').trim(), tel: digits(v('e_tel')), note: v('e_note') });
     if (!$('e_imei').disabled) d.imei = digits(v('e_imei'));
     if (d.imei !== undefined && d.imei.length !== 15) return toast('IMEI aniq 15 ta raqam bo\'lishi kerak', true);
@@ -640,9 +647,10 @@ async function delRate(t, v, n) {
 }
 function refreshAfterRate(changed) { render(); if (changed) reload(true).then(render).catch(() => {}); }
 function fmtInput(v) { const d = digits(v); return d ? fmt(Number(d)) : ''; }
-function fmtMoneyInput(el) { // so'm uchun bo'sh joy bilan, dollar uchun nuqta mumkin
-  const v = el.value.replace(/[^\d.,]/g, '').replace(',', '.');
-  if (v.indexOf('.') >= 0) { el.value = v; return; }
+function fmtMoneyInput(el) { // bo'sh joy bilan; sent uchun vergul yoki nuqta (34,56)
+  const v = el.value.replace(/[^\d.,]/g, '');
+  const m = /^(\d*)[.,](\d*)/.exec(v);
+  if (m) { el.value = (m[1] ? fmt(Number(m[1])) : '0') + ',' + m[2].replace(/\D/g, '').slice(0, 2); return; }
   el.value = v ? fmt(Number(v)) : '';
 }
 const numVal = (v) => { const n = Number(String(v || '').replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
@@ -695,7 +703,7 @@ AFTER.sotdim = function () { if (!S.f.item) { searchStock(); } else { updProfit(
 function itemCard(it, changeable) {
   return `<div class="card sel col" style="gap:6px"><div class="row between"><span class="badge b-dark">${esc(it.cond)}</span>${changeable ? `<a onclick="S.f.item=null;render()" style="font-size:13px;font-weight:700">O'zgartirish</a>` : ''}</div>
   <div style="font-size:17px;font-weight:800">${esc(it.brand)} ${esc(it.model)}</div>
-  <div class="tiny">IMEI ${esc(imeiPretty(it.imei))}${it.imei2 ? ' · IMEI 2 ' + esc(imeiPretty(it.imei2)) : ''}${it.from ? ' · ' + esc(it.from) + 'dan' : ''} · ${ageDays(it)} kun omborda</div>
+  <div class="tiny">${specStr(it) ? esc(specStr(it)) + ' · ' : ''}IMEI ${esc(imeiPretty(it.imei))}${it.imei2 ? ' · IMEI 2 ' + esc(imeiPretty(it.imei2)) : ''}${it.from ? ' · ' + esc(it.from) + 'dan' : ''} · ${ageDays(it)} kun omborda</div>
   ${canCost() && it.price != null ? `<div class="row between"><span class="sub">Tannarx</span><span class="h2">${money(it.price, it.cur)}${it.cur === 'SUM' && it.costUsd ? ' <span class="tiny">(' + usd(it.costUsd) + ')</span>' : ''}</span></div>` : ''}</div>`;
 }
 
@@ -710,7 +718,7 @@ function searchStock() {
   else if (q.length >= 2) list = all.filter(o => (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0 || imeiHas(o, q));
   S.f.res = list.slice(0, q ? 30 : 200);
   el.innerHTML = (!q ? (list.length ? `<div class="tiny" style="font-weight:700">Ombordagi telefonlar · ${list.length} ta · bosib tanlang</div>` : '<div class="empty">Omborda telefon yo\'q</div>') : list.length ? `<div class="tiny">Omborda ${list.length} ta mos telefon topildi</div>` : `<div class="hint bad">${d.length && d.length < 3 ? 'Kamida 3 ta raqam yozing' : 'Omborda mos telefon topilmadi'}</div>`) +
-    S.f.res.map((o, i) => `<button class="item" onclick="pickItem(${i})"><span class="badge b-dark">${esc(o.cond)}</span><div class="grow"><div class="t">${esc(o.brand)} ${esc(o.model)}</div><div class="m">IMEI ${hiImei(o.imei2 && d.length >= 3 && o.imei.indexOf(d) < 0 && o.imei2.indexOf(d) >= 0 ? o.imei2 : o.imei, d)} · ${ageDays(o)} kun</div></div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`).join('');
+    S.f.res.map((o, i) => `<button class="item" onclick="pickItem(${i})"><span class="badge b-dark">${esc(o.cond)}</span><div class="grow"><div class="t">${esc(o.brand)} ${esc(o.model)}${specStr(o) ? ' <span class="tiny">' + esc(specStr(o)) + '</span>' : ''}</div><div class="m">IMEI ${hiImei(o.imei2 && d.length >= 3 && o.imei.indexOf(d) < 0 && o.imei2.indexOf(d) >= 0 ? o.imei2 : o.imei, d)} · ${ageDays(o)} kun</div></div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`).join('');
 }
 function hiImei(imei, d) {
   if (!d || d.length < 3) return esc(imeiPretty(imei));
@@ -790,7 +798,7 @@ async function saveSale() {
     S.d.sotilgan.push({ t: Date.now(), imei: f.item.imei, brand: f.item.brand, model: f.item.model, cur: f.cur, price, to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate, r: r.receipt.no + 2 });
     bgReload();
     const invite = f.nas ? f.client : null;
-    S.stack = ['home', 'chek']; S.params = [{}, { rc: r.receipt }]; S.f = {}; render(); window.scrollTo(0, 0);
+    S.stack = ['home', 'chek']; S.params = [{}, { rc: Object.assign({ mem: f.item.mem || '', batt: f.item.batt || '' }, r.receipt) }]; S.f = {}; render(); window.scrollTo(0, 0);
     haptic('success'); maybeInvite(invite);
   } catch (e) { toast(e.error, true); }
 }
@@ -816,7 +824,7 @@ SCREENS.chek = function (p) {
 /** Eski sotuvdan chekni qayta tiklash (Tarix → Chek) */
 function receiptFrom(s) {
   const buy = S.d.olingan.filter(o => o.imei === s.imei && (o.t || 0) <= (s.t || 0) + 60000).pop() || S.d.olingan.filter(o => o.imei === s.imei).pop() || {};
-  const rc = { no: s.r ? s.r - 2 : 0, t: s.t, brand: s.brand || buy.brand || '', model: s.model || buy.model || '', imei: s.imei, cond: buy.cond || '',
+  const rc = { no: s.r ? s.r - 2 : 0, t: s.t, brand: s.brand || buy.brand || '', model: s.model || buy.model || '', imei: s.imei, cond: buy.cond || '', mem: buy.mem || '', batt: buy.batt || '',
     price: s.price, cur: s.cur, client: s.to || '', tel: s.tel || '', down: 0, rest: 0, due: '' };
   const moves = (S.d.nasiya && S.d.nasiya.moves) || [];
   const m = moves.find(x => x.amal === 'Qarzga oldi' && Math.abs((x.t || 0) - (s.t || 0)) < 120000 && String(x.note || '').indexOf('IMEI …' + s.imei.slice(-4)) >= 0);
@@ -830,6 +838,8 @@ function openReceipt(i) {
 }
 function receiptLines(rc) {
   const l = [['Telefon', (rc.brand + ' ' + rc.model).trim()], ['IMEI', imeiPretty(rc.imei)]];
+  if (rc.mem) l.push(['Xotira', rc.mem]);
+  if (rc.batt) l.push(['Batareya', rc.batt + '%']);
   if (rc.cond) l.push(['Holati', rc.cond === 'A/U' ? 'A/U (yangi)' : 'B/U (ishlatilgan)']);
   if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
   l.push(['Narx', money(rc.price, rc.cur)]);
@@ -937,6 +947,10 @@ SCREENS.oldim = function () {
   <div id="imeiInfo"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
+  <div class="row" style="gap:10px;align-items:flex-start">
+    <label class="f grow" style="flex:1">Xotira<input id="mem" class="inp" autocomplete="off" autocapitalize="characters" placeholder="128GB" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value" onblur="this.value=memNorm(this.value);S.f.mem=this.value"></label>
+    <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="87" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
+  </div>
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
   <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
   <label class="f">Olingan narxi<input class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value"></label>
@@ -982,14 +996,15 @@ async function saveBuy(force) {
   if (i2 && i2 === f.imei) return toast('IMEI 2 birinchisi bilan bir xil', true);
   if (i2 && stock().some(o => imeiIs(o, i2))) return toast('IMEI 2 omborda bor', true);
   if (!numVal(f.price)) return toast('Narxni kiriting', true);
+  if (f.batt && (Number(f.batt) < 1 || Number(f.batt) > 100)) return toast('Batareya 1 dan 100 gacha bo\'lsin', true);
   const same = S.d.olingan.filter(o => imeiIs(o, f.imei));
   if (same.some(o => o.status === 'Ombor')) return toast('Bu IMEI omborda bor', true);
   if (same.length && !f.rebuy) return toast('Bu IMEI avval sotilgan. “Qayta olinyaptimi?” ni yoqing', true);
-  const p = { brand: f.brand, model: f.model.trim(), imei: f.imei, imei2: i2, cond: f.cond, cur: f.cur, price: numVal(f.price), from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', rebuy: !!f.rebuy, date: f.date || '' };
+  const p = { brand: f.brand, model: f.model.trim(), imei: f.imei, imei2: i2, mem: memNorm(f.mem), batt: f.batt ? Number(f.batt) : '', cond: f.cond, cur: f.cur, price: numVal(f.price), from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', rebuy: !!f.rebuy, date: f.date || '' };
   try {
     const r = await call('buy', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Omborga qo\'shildi ✅');
-    if (!r.pending) S.d.olingan.push({ t: Date.now(), brand: p.brand, model: p.model, imei: p.imei, imei2: p.imei2, from: p.from, cur: p.cur, price: canCost() ? p.price : undefined, cond: p.cond, status: 'Ombor' });
+    if (!r.pending) S.d.olingan.push({ t: Date.now(), brand: p.brand, model: p.model, imei: p.imei, imei2: p.imei2, mem: p.mem, batt: p.batt, from: p.from, cur: p.cur, price: canCost() ? p.price : undefined, cond: p.cond, status: 'Ombor' });
     bgReload(); tab('home');
   } catch (e) {
     if (e.code === 'REBUY') { S.f.rebuy = false; updImei(); }
@@ -1224,7 +1239,7 @@ SCREENS.ombor = function (p) {
   <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button></div>
   <div class="col">${list.length ? list.map(o => {
     const age = ageDays(o); const old = age >= staleDays;
-    return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div><div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div></button>
+    return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div></button>
     <div class="col" style="gap:6px;align-items:flex-end">${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}${can('sotish') ? `<button class="badge b-sale" style="border:0;padding:6px 10px" onclick="startForm('sotdim',{imei:'${esc(o.imei)}'})">Sotish</button>` : ''}</div></div>`;
   }).join('') : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
   ${!canCost() ? '<div class="tiny">Tannarx ko\'rsatilmaydi — buni ustoz ruxsat berganda ko\'rasiz.</div>' : ''}`;
@@ -1244,7 +1259,7 @@ SCREENS.tarix = function (p) {
     ev.sort((x, y) => (x.t || 0) - (y.t || 0));
     const last = buys[buys.length - 1] || {};
     const inStock = buys.some(o => o.status === 'Ombor');
-    body = `<div class="card col" style="gap:4px"><div style="font-size:17px;font-weight:800">${esc((last.brand || '') + ' ' + (last.model || ''))}</div><div class="tiny">IMEI ${esc(imeiPretty(f.imei))} · ${ev.length > 2 ? (buys.length) + ' marta aylangan' : ev.length + ' ta harakat'}</div><div><span class="badge ${inStock ? 'b-buy' : 'b-sale'}">${inStock ? 'Omborda' : 'Sotilgan'}</span></div></div>
+    body = `<div class="card col" style="gap:4px"><div style="font-size:17px;font-weight:800">${esc((last.brand || '') + ' ' + (last.model || ''))}</div>${specStr(buys[buys.length - 1]) ? `<div class="tiny">${esc(specStr(buys[buys.length - 1]))}</div>` : ''}<div class="tiny">IMEI ${esc(imeiPretty(f.imei))} · ${ev.length > 2 ? (buys.length) + ' marta aylangan' : ev.length + ' ta harakat'}</div><div><span class="badge ${inStock ? 'b-buy' : 'b-sale'}">${inStock ? 'Omborda' : 'Sotilgan'}</span></div></div>
     <div class="col" style="gap:0">${ev.map((e, i) => `<div class="tl"><div class="rail"><div class="dot" style="background:${e.dot}"></div>${i < ev.length - 1 ? '<div class="ln"></div>' : ''}</div><div class="grow" style="padding-bottom:16px"><div class="row between"><span class="h2">${e.title}</span><span class="h2">${esc(e.sum)}</span></div><div class="tiny">${e.t ? dmy(e.t) : ''} · ${esc(e.who)}</div>${telLink(e.name || '', e.tel)}${e.p ? `<div class="tiny" style="color:${e.pc || 'var(--mut)'}">${esc(e.p)}</div>` : ''}<div class="row" style="gap:6px;margin-top:6px">${e.si !== undefined ? `<button class="pill" onclick="openReceipt(${e.si})">🧾 Chek</button>` : ''}${isOwner() && e.r ? `<button class="pill" onclick="recMenu('${e.rk}',${e.r},${e.t},1)">✎ Tahrir / o'chirish</button>` : ''}</div></div></div>`).join('')}</div>
     ${inStock && can('sotish') ? `<button class="btn" onclick="startForm('sotdim',{imei:'${esc(f.imei)}'})">Sotish</button>` : ''}`;
   } else if (q.length >= 3) {
