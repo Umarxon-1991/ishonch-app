@@ -153,13 +153,27 @@ const memNorm = (v) => {
 // Ovoz bilan yozish (telefon qo'llasa). Qo'llamasa — klaviaturadagi 🎤 tugmasi.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function micBtn(id, after) { return `<button type="button" onclick="micFill('${id}','${after || ''}')" title="Ovoz bilan" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:22px;padding:6px">🎤</button>`; }
+// Bir nechta variantdan eng mosini tanlash: xotira — 2 ta son chiqqani; model — avval kiritilgan modellarga o'xshagani
+function micPick(alts, id, after) {
+  if (!alts.length) return '';
+  if (after === 'mem') return alts.find(a => memNorm(a).indexOf('/') > 0) || alts[0];
+  if (id === 'model') {
+    const known = Object.values(typeof modelList === 'function' ? modelList() : {});
+    const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+    let best = null, score = 0;
+    alts.forEach(a => known.forEach(k => { const na = norm(a), nk = norm(k); if (nk.length > 1 && na.indexOf(nk) >= 0 && nk.length > score) { best = a; score = nk.length; } }));
+    if (best) return best;
+    return alts.find(a => /\d/.test(a)) || alts[0];
+  }
+  return alts[0];
+}
 function micFill(id, after) {
   const el = $(id); if (!el) return;
   if (!SR) { toast('Bu telefonda ovoz bilan yozish ilova ichida ishlamaydi. Klaviaturadagi 🎤 tugmasini bosing.'); el.focus(); return; }
   try {
-    const r = new SR(); r.lang = 'uz-UZ'; r.interimResults = false; r.maxAlternatives = 1;
+    const r = new SR(); r.lang = 'uz-UZ'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false;
     toast('Gapiring…');
-    r.onresult = (e) => { let t = e.results[0][0].transcript || ''; if (after === 'mem') t = memNorm(t); el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); if (after === 'mem') { S.f.mem = t; } else if (id === 'model') { S.f.model = t; tidyModel(); } else el.dispatchEvent(new Event('blur')); toast('Yozildi: ' + t); };
+    r.onresult = (e) => { const alts = Array.from(e.results[0]).map(a => String(a.transcript || '').trim()).filter(Boolean); let t = micPick(alts, id, after); if (after === 'mem') t = memNorm(t); el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); if (after === 'mem') { S.f.mem = t; } else if (id === 'model') { S.f.model = t; tidyModel(); } else el.dispatchEvent(new Event('blur')); toast('Yozildi: ' + t); };
     r.onerror = (e) => { toast(e.error === 'not-allowed' ? 'Mikrofonga ruxsat yo\'q. Klaviaturadagi 🎤 tugmasidan foydalaning.' : 'Ovoz tanilmadi. Klaviaturadagi 🎤 tugmasini sinab ko\'ring.', true); el.focus(); };
     r.start();
   } catch (e) { toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); el.focus(); }
