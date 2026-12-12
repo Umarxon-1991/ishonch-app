@@ -1135,9 +1135,9 @@ async function openScanner(multi) {
   closeScanner();
   const ov = document.createElement('div'); ov.id = 'scan';
   ov.style.cssText = 'position:fixed;inset:0;z-index:999;background:#000;display:flex;flex-direction:column';
-  const tip = multi === true ? 'Qutilarni birin-ketin ko\'rsating. Har biri savatga o\'zi tushadi.' : 'Qutidagi kvadrat kodni yoki *#06# ekranidagi chiziqli kodni ramkaga to\'g\'rilang';
+  const tip = (multi === true ? 'Qutilarni birin-ketin ko\'rsating. ' : '') + 'Kamerani 10–15 sm ga yaqinlashtiring: bitta shtrix-kod ramkani eniga to\'ldirsin.';
   ov.innerHTML = `<div style="position:relative;flex:1;overflow:hidden"><video id="scanv" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>
-  <div style="position:absolute;left:8%;right:8%;top:28%;height:36%;border:3px solid #D9A93E;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.3)"></div>
+  <div style="position:absolute;left:10%;right:10%;top:25%;height:50%;border:3px solid #D9A93E;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.3)"></div>
   <div id="scanmsg" style="position:absolute;left:0;right:0;top:16px;text-align:center;color:#fff;font-weight:700;padding:0 16px">${tip}</div></div>
   <div style="background:#1C1A17;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px">
   ${multi ? '<div id="scancnt" style="color:#D9A93E;font-weight:800;text-align:center">Savatda: ' + (f.cart || []).length + ' ta</div>' : ''}
@@ -1147,24 +1147,40 @@ async function openScanner(multi) {
   const msg = (t) => { const m = $('scanmsg'); if (m) m.textContent = t; };
   loadZx().catch(() => {});
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false });
     if (!SCAN) { stream.getTracks().forEach(t => t.stop()); return; }
     SCAN.stop.push(() => stream.getTracks().forEach(t => t.stop()));
     const v = $('scanv'); v.srcObject = stream; await v.play().catch(() => {});
+    const track = stream.getVideoTracks()[0];
+    let caps = {}; try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+    try { if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+    if (caps.zoom && caps.zoom.max > 1) { // yaqinlashtirish tugmalari
+      const zs = [1, 2, 3].filter(z => z <= caps.zoom.max + 0.01);
+      const box = document.createElement('div'); box.id = 'scanzoom';
+      box.style.cssText = 'position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:10px';
+      box.innerHTML = zs.map(z => `<button data-z="${z}" style="width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-weight:800">${z}x</button>`).join('');
+      $('scanv').parentNode.appendChild(box);
+      const setZ = async (z) => { try { await track.applyConstraints({ advanced: [{ zoom: Math.max(caps.zoom.min || 1, z) }] }); } catch (e) {} box.querySelectorAll('button').forEach(b => { const on = +b.dataset.z === z; b.style.background = on ? '#D9A93E' : 'rgba(0,0,0,.55)'; b.style.color = on ? '#1C1A17' : '#fff'; }); };
+      box.querySelectorAll('button').forEach(b => b.onclick = () => setZ(+b.dataset.z));
+      setZ(zs.indexOf(2) >= 0 ? 2 : 1);
+    }
     const cv = document.createElement('canvas'); const ctx = cv.getContext('2d', { willReadFrequently: true });
-    let alive = true, fails = 0; SCAN.stop.push(() => { alive = false; });
+    let alive = true, fails = 0, n = 0; SCAN.stop.push(() => { alive = false; });
     const tick = async () => {
       if (!alive) return;
       try {
-        if (v.videoWidth) {
-          const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
-          cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
-          ctx.drawImage(v, 0, 0, cv.width, cv.height);
+        const W = v.videoWidth, H = v.videoHeight;
+        if (W) {
+          let sx = 0, sy = 0, sw = W, sh = H;
+          if (n++ % 2 === 0) { sw = Math.round(W * 0.8); sh = Math.round(H * 0.5); sx = (W - sw) >> 1; sy = (H - sh) >> 1; } // markaz, to'liq aniqlikda
+          const k = Math.min(1.5, 1600 / Math.max(sw, sh));
+          cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+          ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
           const codes = await readCodes(ctx.getImageData(0, 0, cv.width, cv.height));
           if (codes.length) scanHit(codes);
         }
       } catch (e) { if (++fails === 3) msg(e.message || 'Skaner ishlamadi. “Rasmga olib” tugmasini bosing.'); }
-      setTimeout(tick, 150);
+      setTimeout(tick, 120);
     };
     tick();
   } catch (e) {
