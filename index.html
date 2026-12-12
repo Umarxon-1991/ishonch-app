@@ -335,7 +335,8 @@ function plusSheet() {
     ${row('oldim', ICON.down, 'Oldim', 'Omborga yangi telefon', 'olish')}
     ${row('nasiyaForm', ICON.card, 'Nasiya', 'Qarzga berdim / to\'lov oldim', 'nasiya')}
     ${row('xarajat', ICON.doc, 'Xarajat', 'Ijara, kommunal, boshqa', 'xarajat')}
-    ${isOwner() ? row('qarzForm', ICON.card, 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}`);
+    ${isOwner() ? row('qarzForm', ICON.card, 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}
+    ${isOwner() ? `<button class="item" onclick="closeSheet();go('mijozlar')">${ICON.nav.qarz('#8A6212')}<div class="grow"><div class="t">Mijozlar</div><div class="m">Ro'yxat, qo'shish, tahrirlash</div></div>${ICON.chev}</button>` : ''}`);
 }
 
 function openSheet(html) {
@@ -1053,7 +1054,7 @@ SCREENS.qarzlarim = function () {
   const over = open.filter(s => s.due && dk(s.due) < t).length;
   const f = S.f; f.t = f.t || 'q';
   S.f.list = f.t === 'q' ? open : closed;
-  return `${header('Qarzlarim')}
+  return `${header('Qarzlarim', '', `<button class="pill" onclick="go('mijozlar')">Mijozlar</button>`)}
   <div class="seg"><button class="${f.t === 'q' ? 'on' : ''}" onclick="S.f.t='q';render()">Ochiq · ${open.length}</button><button class="${f.t === 'y' ? 'on' : ''}" onclick="S.f.t='y';render()">Yopilgan · ${closed.length}</button></div>
   <div class="dark"><div class="sub">Men qaytarishim kerak</div><div class="big" style="color:var(--bad-dk)">${tu ? usd(tu) : (tz ? '' : '$0')}</div>${tz ? `<div style="font-size:18px;font-weight:800;color:var(--bad-dk)">${tu ? '+ ' : ''}${uzs(tz)}</div>` : ''}
   <div class="row" style="gap:8px"><div class="tile"><div class="l">Kimlarga</div><div class="v">${open.length} kishiga</div></div><div class="tile"><div class="l">Muddati o'tgan</div><div class="v" style="color:${over ? 'var(--bad-dk)' : 'inherit'}">${over} ta</div></div></div></div>
