@@ -989,7 +989,7 @@ SCREENS.oldim = function () {
   ${n ? `<div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>${f.cart.map((c, i) => buyCartRow(c, i)).join('')}
   <div class="card row between" style="padding:10px 14px"><span class="h2">Jami · ${n} ta</span><span id="btot" class="h2">${money(buyTotal(), f.cur)}</span></div>
   <div class="tiny" style="font-weight:700;margin-top:6px">KEYINGI TELEFON <span style="font-weight:500">· maʼlumotlar saqlanib turadi, faqat IMEI'ni almashtiring</span></div>` : ''}
-  <div class="row" style="gap:8px"><button class="btn gold" style="flex:1;flex-direction:column;line-height:1.15" onclick="openScanner(false)">📷 Skaner<span style="display:block;font-size:11px;font-weight:600;opacity:.8">bitta telefon</span></button><button class="btn ghost" style="flex:1;flex-direction:column;line-height:1.15" onclick="openScanner(true)">📷 Ko'p telefon<span style="display:block;font-size:11px;font-weight:600;opacity:.8">kamera ochiq turadi</span></button></div>
+  <button class="btn gold" onclick="openScanner(false)">📷 IMEI'ni skanerlash</button>
   <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
   <div id="imeiInfo"></div>
   <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
