@@ -119,7 +119,48 @@ const fmt2 = (n) => { n = Number(n) || 0; const a = Math.round(Math.abs(n) * 100
 const usd = (n) => (Number(n) < -0.005 ? '−$' : '$') + fmt2(Math.abs(Number(n) || 0));
 // Xotira va batareya: "128GB · 🔋87%"
 const specStr = (o) => [o && o.mem ? o.mem : '', o && o.batt ? '🔋' + o.batt + '%' : ''].filter(Boolean).join(' · ');
-const memNorm = (v) => { v = String(v || '').trim().toUpperCase().replace(/\s+/g, ''); if (!v) return ''; if (/^\d+$/.test(v)) return Number(v) <= 4 ? v + 'TB' : v + 'GB'; if (/^\d+(GB|TB)$/.test(v)) return v; if (/^\d+G$/.test(v)) return v + 'B'; if (/^\d+T$/.test(v)) return v + 'B'; return v; };
+// O'zbekcha son so'zlari → raqam ("bir yuz yigirma sakkiz" → 128)
+function uzWordsToNum(t) {
+  const U = { nol: 0, bir: 1, ikki: 2, uch: 3, "to'rt": 4, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, "to'qqiz": 9, toqqiz: 9 };
+  const T = { "o'n": 10, on: 10, yigirma: 20, "o'ttiz": 30, ottiz: 30, qirq: 40, ellik: 50, oltmish: 60, yetmish: 70, sakson: 80, "to'qson": 90, toqson: 90 };
+  return String(t).toLowerCase().replace(/[ʻʼ‘’`]/g, "'").replace(/[a-z']+(?:\s+[a-z']+)*/g, (ph) => {
+    const w = ph.split(/\s+/); const out = []; let cur = null;
+    const flush = () => { if (cur !== null) { out.push(String(cur)); cur = null; } };
+    w.forEach(x => {
+      if (x in U) cur = (cur || 0) + U[x];
+      else if (x in T) cur = (cur || 0) + T[x];
+      else if (x === 'yuz') cur = (cur || 1) * 100;
+      else { flush(); out.push(x); }
+    });
+    flush(); return out.join(' ');
+  });
+}
+const memNorm = (v) => {
+  let raw = uzWordsToNum(String(v || '').trim());
+  const nums = raw.match(/\d+/g) || [];
+  if (nums.length === 2) { // "6 ga 128", "6/128", "8+256", "6 на 128" → 6/128
+    let a = +nums[0], b = +nums[1];
+    if (a > 4 && b <= 4) return a + '/' + b + 'TB';
+    if (b > 4 && a <= 4 && a < b && /tb|тб/i.test(raw)) return b + '/' + a + 'TB';
+    if (a > b) [a, b] = [b, a];
+    return a + '/' + (b <= 4 ? b + 'TB' : b);
+  }
+  v = raw.toUpperCase().replace(/\s+/g, ''); if (!v) return ''; if (/^\d+$/.test(v)) return Number(v) <= 4 ? v + 'TB' : v + 'GB'; if (/^\d+(GB|TB)$/.test(v)) return v; if (/^\d+G$/.test(v)) return v + 'B'; if (/^\d+T$/.test(v)) return v + 'B'; return v;
+};
+// Ovoz bilan yozish (telefon qo'llasa). Qo'llamasa — klaviaturadagi 🎤 tugmasi.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function micBtn(id, after) { return `<button type="button" onclick="micFill('${id}','${after || ''}')" title="Ovoz bilan" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:22px;padding:6px">🎤</button>`; }
+function micFill(id, after) {
+  const el = $(id); if (!el) return;
+  if (!SR) { toast('Bu telefonda ovoz bilan yozish ilova ichida ishlamaydi. Klaviaturadagi 🎤 tugmasini bosing.'); el.focus(); return; }
+  try {
+    const r = new SR(); r.lang = 'uz-UZ'; r.interimResults = false; r.maxAlternatives = 1;
+    toast('Gapiring…');
+    r.onresult = (e) => { let t = e.results[0][0].transcript || ''; if (after === 'mem') t = memNorm(t); el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); if (after === 'mem') { S.f.mem = t; } else el.dispatchEvent(new Event('blur')); toast('Yozildi: ' + t); };
+    r.onerror = (e) => { toast(e.error === 'not-allowed' ? 'Mikrofonga ruxsat yo\'q. Klaviaturadagi 🎤 tugmasidan foydalaning.' : 'Ovoz tanilmadi. Klaviaturadagi 🎤 tugmasini sinab ko\'ring.', true); el.focus(); };
+    r.start();
+  } catch (e) { toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); el.focus(); }
+}
 const uzs = (n) => fmt(n) + ' so\'m';
 const money = (n, cur) => cur === 'USD' ? usd(n) : uzs(n);
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -1016,11 +1057,11 @@ SCREENS.oldim = function () {
   <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
   <div id="imeiInfo"></div>
   <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
-  <label class="f">Telefon modeli<input id="model" class="inp" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan iPhone 15 Pro" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)"></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
+  <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" style="padding-right:44px" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan iPhone 15 Pro" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)">${micBtn('model')}</div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
   <div class="row" style="gap:10px;align-items:flex-start">
-    <label class="f grow" style="flex:1">Xotira<input id="mem" class="inp" autocomplete="off" autocapitalize="characters" placeholder="128GB" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value" onblur="this.value=memNorm(this.value);S.f.mem=this.value"></label>
+    <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" style="padding-right:44px" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value" onblur="this.value=memNorm(this.value);S.f.mem=this.value">${micBtn('mem', 'mem')}</div></label>
     <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="87" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
   </div>
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
