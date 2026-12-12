@@ -360,7 +360,7 @@ function callSheet(name, tel) {
 }
 function telLink(name, tel) {
   if (!tel) return '';
-  return `<button onclick="event.stopPropagation();callSheet('${esc(String(name).replace(/'/g, ''))}','${esc(tel)}')" style="border:0;background:none;padding:0;color:var(--gold-d);font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:4px">${ICON.phone}${esc(telPretty(tel))}</button>`;
+  return `<button onclick="event.stopPropagation();callSheet('${esc(String(name).replace(/'/g, ''))}','${esc(tel)}')" style="border:0;background:none;padding:0;color:var(--gold-d);font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap">${ICON.phone}${esc(telPretty(tel))}</button>`;
 }
 
 // ───────────── Ekranlar ─────────────
@@ -1203,7 +1203,9 @@ SCREENS.mijozlar = function () {
   const f = S.f; const q = (f.q || '').toLowerCase(); const qd = digits(f.q || '');
   const nas = (S.d.nasiya && S.d.nasiya.summary) || []; const qz = (S.d.qarzlarim && S.d.qarzlarim.summary) || [];
   const list = S.d.clients.filter(c => !q || c.name.toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && String(c.tel).indexOf(qd) >= 0))
-    .slice().sort((a, b) => a.name.localeCompare(b.name));
+    .slice();
+  const owes = (c) => { const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l); return (n && n.status === 'Qarzdor') || (m && m.status === 'Qarzdorman') ? 0 : 1; };
+  list.sort((a, b) => owes(a) - owes(b) || a.name.localeCompare(b.name));
   const row = (c) => {
     const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l);
     const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
