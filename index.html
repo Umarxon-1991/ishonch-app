@@ -69,7 +69,6 @@ nav.bar{position:fixed;left:0;right:0;bottom:0;height:calc(76px + env(safe-area-
 nav.bar button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--mut);min-width:56px}
 nav.bar button{padding:7px 8px;border-radius:16px;transition:background .2s,color .2s}
 nav.bar button.on{color:var(--gold);font-weight:800;background:var(--ink)}
-nav.bar .plus{width:52px;height:52px;border-radius:18px;background:var(--gold);margin-top:-18px;min-width:0;justify-content:center;padding:0;box-shadow:0 4px 12px rgba(217,169,62,.35)}
 .sheet-bg{position:fixed;inset:0;background:rgba(28,26,23,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--cream);width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;max-height:88vh;overflow-y:auto}
 .grab{width:40px;height:5px;border-radius:9px;background:#D9D2C4;margin:0 auto 4px}
@@ -327,11 +326,13 @@ function renderNav() {
   if (!S.d) { nav.style.display = 'none'; return; }
   nav.style.display = 'flex';
   const root = S.stack[0];
+  const FORMS = ['sotdim', 'oldim', 'nasiyaForm', 'qarzForm', 'xarajat'];
+  const pOn = !!$('sheetbg') && S.plusOpen || FORMS.indexOf(cur()) >= 0;
   const b = (key, label, icon) => {
-    const on = root === key; const c = on ? '#D9A93E' : '#6B655C';
+    const on = root === key && !pOn; const c = on ? '#D9A93E' : '#6B655C';
     return `<button class="${on ? 'on' : ''}" onclick="tab('${key}')">${ICON.nav[icon](c)}${label}</button>`;
   };
-  const plus = `<button class="plus" onclick="plusSheet()" aria-label="Kiritish"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1C1A17" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  const plus = `<button class="${pOn ? 'on' : ''}" onclick="plusSheet()" aria-label="Kiritish"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${pOn ? '#D9A93E' : '#6B655C'}" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/></svg>Kiritish</button>`;
   if (isOwner()) {
     nav.innerHTML = b('home', 'Bugun', 'home') + b('qarzlarim', 'Qarzlarim', 'qarz') + plus + b('nasiya', 'Nasiya', 'nasiya') + b('hisobot', 'Hisobot', 'hisobot');
   } else {
@@ -372,6 +373,7 @@ function startForm(scr, params) {
 }
 
 function plusSheet() {
+  S.plusOpen = true; setTimeout(() => { renderNav(); const bg = $('sheetbg'); if (bg) new MutationObserver((m, o) => { if (!document.body.contains(bg)) { S.plusOpen = false; renderNav(); o.disconnect(); } }).observe($('overlay'), { childList: true }); }, 0);
   const row = (scr, icon, t, s, perm) => can(perm) ? `<button class="item" onclick="startForm('${scr}')">${icon}<div class="grow"><div class="t">${t}</div><div class="m">${s}</div></div>${ICON.chev}</button>` : '';
   openSheet(`<div class="h2">Yangi yozuv</div>
     ${row('sotdim', ICON.up, 'Sotdim', 'Ombordan IMEI bo\'yicha', 'sotish')}
