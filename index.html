@@ -1096,11 +1096,20 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
+const APP_VER = '12.12-d';
 function loadZx() {
-  if (window.ZXingWASM) return Promise.resolve(window.ZXingWASM);
-  if (window._zxP) return window._zxP;
-  window._zxP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js'; s.onload = () => ok(window.ZXingWASM); s.onerror = () => { window._zxP = null; no(new Error('Skaner yuklanmadi. Internetni tekshiring.')); }; document.head.appendChild(s); });
-  return window._zxP;
+  if (window._zxReady) return window._zxReady;
+  const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
+  const wasmUrl = new URL('zx/zxing_reader.wasm?v=' + APP_VER, location.href).href;
+  window._zxReady = (window.ZXingWASM ? Promise.resolve() : add(new URL('zx/zxing-reader.js?v=' + APP_VER, location.href).href).catch(() => add('https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js')))
+    .then(async () => {
+      const Z = window.ZXingWASM;
+      try { await Z.prepareZXingModule({ overrides: { locateFile: (path, prefix) => path.endsWith('.wasm') ? wasmUrl : prefix + path }, fireImmediately: true }); }
+      catch (e) { await Z.prepareZXingModule({ fireImmediately: true }); } // CDN'dan
+      if (SCAN) SCAN.dbg.eng = 'wasm';
+      return Z;
+    }).catch(e => { window._zxReady = null; if (SCAN) SCAN.dbg.err = e.message || String(e); throw e; });
+  return window._zxReady;
 }
 const ZX_OPT = { tryHarder: true, formats: ['Code128', 'DataMatrix', 'QRCode', 'Code39', 'PDF417'], maxNumberOfSymbols: 6 };
 async function readCodes(src) { // → [{text, y}]
@@ -1109,7 +1118,9 @@ async function readCodes(src) { // → [{text, y}]
     const r = await Z.readBarcodes(src, ZX_OPT);
     return r.filter(x => x.isValid !== false).map(x => ({ text: x.text, y: x.position && x.position.topLeft ? x.position.topLeft.y : 0 }));
   } catch (e) {
+    if (SCAN) { SCAN.dbg.err = String(e && e.message || e).slice(0, 80); }
     if ('BarcodeDetector' in window) {
+      if (SCAN) SCAN.dbg.eng = 'native';
       const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'qr_code', 'data_matrix', 'pdf417'] });
       const r = await det.detect(src instanceof ImageData ? await createImageBitmap(src) : src);
       return r.map(x => ({ text: x.rawValue, y: x.boundingBox ? x.boundingBox.y : 0 }));
@@ -1143,9 +1154,14 @@ async function openScanner(multi) {
   ${multi ? '<div id="scancnt" style="color:#D9A93E;font-weight:800;text-align:center">Savatda: ' + (f.cart || []).length + ' ta</div>' : ''}
   <div style="display:flex;gap:10px"><label class="btn" style="flex:1;display:flex;align-items:center;justify-content:center;background:transparent;color:#fff;border:1.5px solid #777">📸 Rasmga olib<input type="file" accept="image/*" capture="environment" style="display:none" onchange="scanFile(this.files[0])"></label><button class="btn gold" style="flex:1" onclick="closeScanner();render()">${multi ? 'Tayyor' : 'Yopish'}</button></div></div>`;
   document.body.appendChild(ov);
-  SCAN = { multi, seen: {}, stop: [] };
+  SCAN = { multi, seen: {}, stop: [], dbg: { eng: '…', fr: 0, res: '', err: '', last: '' } };
   const msg = (t) => { const m = $('scanmsg'); if (m) m.textContent = t; };
-  loadZx().catch(() => {});
+  const dbgEl = document.createElement('div'); dbgEl.id = 'scandbg';
+  dbgEl.style.cssText = 'position:absolute;left:8px;right:8px;bottom:70px;color:#bbb;font:11px/1.3 monospace;text-align:center;text-shadow:0 0 3px #000';
+  ov.firstElementChild.appendChild(dbgEl);
+  const showDbg = () => { if (!SCAN) return; const d = SCAN.dbg; dbgEl.textContent = 'v' + APP_VER + ' · ' + d.eng + ' · ' + d.res + ' · kadr ' + d.fr + (d.last ? ' · o\'qildi: ' + d.last : '') + (d.err ? ' · xato: ' + d.err : ''); };
+  SCAN.showDbg = showDbg; showDbg();
+  loadZx().then(showDbg, showDbg);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false });
     if (!SCAN) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -1177,9 +1193,12 @@ async function openScanner(multi) {
           cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
           ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
           const codes = await readCodes(ctx.getImageData(0, 0, cv.width, cv.height));
-          if (codes.length) scanHit(codes);
+          if (!SCAN) return;
+          SCAN.dbg.fr++; SCAN.dbg.res = W + '×' + H;
+          if (codes.length) { SCAN.dbg.last = codes.map(c => String(c.text).slice(0, 18)).join(' | '); scanHit(codes); }
+          if (SCAN) SCAN.showDbg();
         }
-      } catch (e) { if (++fails === 3) msg(e.message || 'Skaner ishlamadi. “Rasmga olib” tugmasini bosing.'); }
+      } catch (e) { if (SCAN) { SCAN.dbg.err = String(e && e.message || e).slice(0, 80); SCAN.showDbg(); } if (++fails === 3) msg('Skaner ishlamadi. “Rasmga olib” tugmasini bosing.'); }
       setTimeout(tick, 120);
     };
     tick();
@@ -1193,6 +1212,7 @@ async function scanFile(file) {
   msg('Rasm o\'qilyapti…');
   try {
     const codes = await readCodes(file);
+    if (SCAN) { SCAN.dbg.last = codes.length ? codes.map(c => String(c.text).slice(0, 18)).join(' | ') : 'rasmda kod yo\'q'; SCAN.showDbg(); }
     if (!scanHit(codes)) msg('Rasmda IMEI topilmadi. Kodni yaqinroqdan, tekis va yorug\' joyda suratga oling.');
   } catch (e) { msg(e.message || 'Rasmni o\'qib bo\'lmadi'); }
 }
