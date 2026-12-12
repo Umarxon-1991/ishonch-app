@@ -1054,7 +1054,7 @@ function updModels() {
 }
 function pickModel(m) { S.f.model = m; const i = $('model'); if (i) i.value = m; updModels(); }
 function tidyModel() {
-  let m = String(S.f.model || '').trim().replace(/\s+/g, ' '); if (!m) return;
+  let m = String(S.f.model || '').trim().replace(/\s+/g, ' ').replace(/\b([a-z])\s+(\d{1,3})\b/gi, '$1$2'); if (!m) return;
   const brands = (S.d.brands || []).slice().sort((a, b) => b.length - a.length);
   const low = m.toLowerCase();
   let br = brands.find(b => low === b.toLowerCase() || low.startsWith(b.toLowerCase() + ' '));
