@@ -1053,8 +1053,27 @@ function updModels() {
   box.innerHTML = hit.map(k => `<button type="button" class="chip" onmousedown="event.preventDefault()" onclick="pickModel(${esc(JSON.stringify(all[k]))})">${esc(all[k])}</button>`).join('');
 }
 function pickModel(m) { S.f.model = m; const i = $('model'); if (i) i.value = m; updModels(); }
+// Bitta gapdan ajratish: "Samsung Galaxy A56 8 ga 256 batareya 95 narxi 300 yangi"
+function parsePhrase(text) {
+  let t = ' ' + uzWordsToNum(String(text || '')).replace(/\s+/g, ' ') + ' ';
+  const r = {};
+  const cut = (re, fn) => { const m = t.match(re); if (m) { fn(m); t = t.replace(m[0], ' '); } };
+  cut(/\s(?:batareya(?:si)?|batarey|akkumulyator|батарея|батарейка|аккумулятор)\s*:?\s*(\d{1,3})\s*%?/i, m => { const b = +m[1]; if (b >= 1 && b <= 100) r.batt = String(b); });
+  if (!r.batt) cut(/\s(\d{1,3})\s*(?:%|foiz|процент\w*)/i, m => { const b = +m[1]; if (b >= 1 && b <= 100) r.batt = String(b); });
+  cut(/\s(?:narx(?:i)?|цена)\s*:?\s*\$?\s*(\d[\d\s]*\d|\d)\s*(?:dollar|\$|долл\w*)?/i, m => { r.price = m[1].replace(/\s/g, ''); });
+  if (!r.price) cut(/\s\$?\s*(\d+)\s*(?:dollar|\$|долл\w*)/i, m => { r.price = m[1]; });
+  cut(/\s(\d{1,2})\s*(?:ga|на|\/|\+|x|х)\s*(\d{1,4})\s*(?:gb|tb|гб|тб)?(?=\s)/i, m => { r.mem = memNorm(m[1] + ' ga ' + m[2]); });
+  if (!r.mem) cut(/\s(\d{2,4})\s*(?:gb|гб)(?=\s)/i, m => { r.mem = memNorm(m[1]); });
+  cut(/\s(yangi|новый|новая)(?=\s)/i, () => { r.cond = 'A/U'; });
+  cut(/\s(ishlatilgan|b\/u|б\/у|бу|b u)(?=\s)/i, () => { r.cond = 'B/U'; });
+  r.rest = t.replace(/\s+/g, ' ').trim();
+  r.found = !!(r.batt || r.price || r.mem || r.cond);
+  return r;
+}
 function tidyModel() {
-  let m = String(S.f.model || '').trim().replace(/\s+/g, ' ').replace(/\b([a-z])\s+(\d{1,3})\b/gi, '$1$2'); if (!m) return;
+  let ph = null;
+  { ph = parsePhrase(S.f.model || ''); if (ph.found) { if (ph.mem) S.f.mem = ph.mem; if (ph.batt) S.f.batt = ph.batt; if (ph.price) S.f.price = ph.price; if (ph.cond) S.f.cond = ph.cond; S.f.model = ph.rest; } }
+  let m = String(S.f.model || '').trim().replace(/\s+/g, ' ').replace(/\b([a-z])\s+(\d{1,3})\b/gi, '$1$2'); if (!m) { if (ph.found) render(); return; }
   const brands = (S.d.brands || []).slice().sort((a, b) => b.length - a.length);
   const low = m.toLowerCase();
   let br = brands.find(b => low === b.toLowerCase() || low.startsWith(b.toLowerCase() + ' '));
@@ -1066,7 +1085,7 @@ function tidyModel() {
   if (m === m.toLowerCase() || m === m.toUpperCase()) { // ovoz/klaviaturadan kelgan: chiroyli ko'rinish
     m = m.toLowerCase().split(' ').map(w => w === 'iphone' ? 'iPhone' : /^(pro|max|plus|ultra|mini|lite|fe|se|note|edge|fold|flip|galaxy|redmi|poco)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : /\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ').replace(/\bFe\b/, 'FE').replace(/\bSe\b/, 'SE');
   }
-  const brChanged = br && S.f._brSet !== br; if (m !== S.f.model || brChanged) { S.f.model = m; S.f._brSet = br; const a = document.activeElement && document.activeElement.id; render(); if (a && $(a)) $(a).focus(); }
+  const brChanged = br && S.f._brSet !== br; if (m !== S.f.model || brChanged || ph.found) { S.f.model = m; S.f._brSet = br; const a = document.activeElement && document.activeElement.id; render(); if (a && $(a)) $(a).focus(); }
 }
 function fixModel() {
   tidyModel();
@@ -1090,7 +1109,7 @@ SCREENS.oldim = function () {
   <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
   <div id="imeiInfo"></div>
   <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
-  <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" style="padding-right:44px" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan iPhone 15 Pro" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)">${micBtn('model')}</div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
+  <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" style="padding-right:44px" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Yoki 🎤: Samsung A56 8 ga 256 batareya 95" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)">${micBtn('model')}</div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
   <div class="row" style="gap:10px;align-items:flex-start">
