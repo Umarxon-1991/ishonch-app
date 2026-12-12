@@ -677,42 +677,52 @@ function subLine() {
   return (c.key === today() ? 'Bugun, ' + dm(Date.now()) : keyToDmy(c.key)) + (c.rate ? ' · kurs ' + fmt(c.rate) : ' · kurs yo\'q');
 }
 
-// ── Sotdim ──
+// ── Sotdim (savat: bitta mijozga bir nechta telefon) ──
 SCREENS.sotdim = function (p) {
   const f = S.f;
-  if (p.imei && !f.item) { const it = stock().find(o => imeiIs(o, p.imei)); if (it) f.item = it; }
+  f.cart = f.cart || [];
+  if (p.imei && !f.cartInit) { f.cartInit = 1; const it = stock().find(o => imeiIs(o, p.imei)); if (it) { f.cart.push({ it, price: '' }); f.cur = it.cur === 'SUM' ? 'SUM' : 'USD'; } }
   f.cur = f.cur || 'USD';
-  const it = f.item;
+  const n = f.cart.length; const searching = !n || f.adding;
   return `${header('Telefon sotdim', subLine())}
   ${dateRow()}
-  ${it ? itemCard(it, true) : `<label class="f">Qidirish: IMEI (3 ta raqam) yoki model<input id="q" class="inp" autocomplete="off" placeholder="Masalan 8899 yoki iPhone" oninput="S.f.q=this.value;searchStock()" value="${esc(f.q || '')}"></label><div id="res" class="col"></div>`}
-  ${it ? `
-  <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
-  <label class="f">Sotilgan narxi<input id="price" class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value;updProfit()"></label>
-  ${canCost() ? `<div class="row between card" style="padding:10px 14px"><span id="prof" class="h2">Sof foyda: —</span>${curToggle(false)}</div>` : ''}
   <div class="col"><div class="tiny" style="font-weight:700">Mijoz <span style="font-weight:500">· nasiyada majburiy</span></div>${clientPicker(true)}</div>
+  ${n ? `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
+  <div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>
+  ${f.cart.map((c, i) => cartCard(c, i)).join('')}` : ''}
+  ${searching ? `<div class="card col" style="gap:8px">${n ? `<div class="row between"><span class="h2">Yana telefon qo'shish</span><a onclick="S.f.adding=false;render()" style="font-size:13px;font-weight:700">Yopish</a></div>` : ''}<label class="f">Qidirish: IMEI (3 ta raqam) yoki model<input id="q" class="inp" autocomplete="off" placeholder="Masalan 8899 yoki iPhone" oninput="S.f.q=this.value;searchStock()" value="${esc(f.q || '')}"></label><div id="res" class="col"></div></div>`
+    : `<button class="btn ghost" onclick="S.f.adding=true;S.f.q='';render();setTimeout(()=>{const q=$('q');if(q)q.focus()},50)">+ Yana telefon qo'shish</button>`}
+  ${n ? `
+  <div class="card col" style="gap:6px"><div class="row between"><span class="h2">Jami${n > 1 ? ' · ' + n + ' ta' : ''}</span><span id="tot" class="h2">—</span></div>
+  ${canCost() ? `<div class="row between"><span id="prof" class="sub">Sof foyda: —</span>${curToggle(false)}</div>` : ''}</div>
   <button class="setrow card" style="padding:12px 14px" onclick="S.f.nas=!S.f.nas;if(S.f.nas&&S.f.client&&S.f.client.noSave)S.f.client.noSave=false;render()"><div class="grow h2">Nasiyaga sotildi</div><span class="switch ${f.nas ? 'on' : ''}"></span></button>
   ${f.nas ? `<div class="card col">
     <label class="f">Hozir berdi<input id="down" class="inp" inputmode="decimal" placeholder="0" value="${esc(f.down || '')}" oninput="fmtMoneyInput(this);S.f.down=this.value;updRest()"></label>
     <label class="f">To'lov muddati<input class="inp" type="date" min="${today()}" value="${f.due || ''}" onchange="S.f.due=this.value"></label>
     <div class="row between"><span class="sub">Qolgan qarz (Nasiyaga yoziladi)</span><span id="rest" class="h2" style="color:var(--bad)">—</span></div></div>` : ''}
-  <button class="btn" onclick="saveSale()">Saqlash</button>` : ''}`;
+  <button class="btn" onclick="saveSale()">Saqlash${n > 1 ? ' · ' + n + ' ta telefon' : ''}</button>` : ''}`;
 };
-AFTER.sotdim = function () { if (!S.f.item) { searchStock(); } else { updProfit(); updRest(); } };
+AFTER.sotdim = function () {
+  if (!S.f.cart.length || S.f.adding) searchStock();
+  updProfit();
+  if (S.f.focusPrice != null) { const el = $(S.f.focusPrice ? 'price' + S.f.focusPrice : 'price'); S.f.focusPrice = null; if (el) el.focus(); }
+};
 
-function itemCard(it, changeable) {
-  return `<div class="card sel col" style="gap:6px"><div class="row between"><span class="badge b-dark">${esc(it.cond)}</span>${changeable ? `<a onclick="S.f.item=null;render()" style="font-size:13px;font-weight:700">O'zgartirish</a>` : ''}</div>
-  <div style="font-size:17px;font-weight:800">${esc(it.brand)} ${esc(it.model)}</div>
-  <div class="tiny">${specStr(it) ? esc(specStr(it)) + ' · ' : ''}IMEI ${esc(imeiPretty(it.imei))}${it.imei2 ? ' · IMEI 2 ' + esc(imeiPretty(it.imei2)) : ''}${it.from ? ' · ' + esc(it.from) + 'dan' : ''} · ${ageDays(it)} kun omborda</div>
-  ${canCost() && it.price != null ? `<div class="row between"><span class="sub">Tannarx</span><span class="h2">${money(it.price, it.cur)}${it.cur === 'SUM' && it.costUsd ? ' <span class="tiny">(' + usd(it.costUsd) + ')</span>' : ''}</span></div>` : ''}</div>`;
+function cartCard(c, i) {
+  const it = c.it; const f = S.f; const id = i ? 'price' + i : 'price';
+  return `<div class="card sel col" style="gap:8px"><div class="row between" style="align-items:flex-start;gap:8px"><div class="grow"><div style="font-size:16px;font-weight:800">${f.cart.length > 1 ? (i + 1) + '. ' : ''}${esc(it.brand)} ${esc(it.model)} <span class="badge b-dark">${esc(it.cond)}</span></div>
+  <div class="tiny">${specStr(it) ? esc(specStr(it)) + ' · ' : ''}IMEI ${esc(imeiPretty(it.imei))} · ${ageDays(it)} kun omborda${canCost() && it.price != null ? ' · tannarx ' + money(it.price, it.cur) : ''}</div></div>
+  <a onclick="cartDel(${i})" style="font-size:13px;font-weight:700;color:var(--bad);white-space:nowrap">Olib tashlash</a></div>
+  <input id="${id}" class="inp big" inputmode="decimal" autocomplete="off" placeholder="Sotilgan narxi, ${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(c.price || '')}" oninput="fmtMoneyInput(this);S.f.cart[${i}].price=this.value;updProfit()"></div>`;
 }
-
+function cartDel(i) { S.f.cart.splice(i, 1); render(); }
 function searchStock() {
   const el = $('res'); if (!el) return;
   const q = String(S.f.q || '').trim().toLowerCase();
   const d = digits(q);
   let list = [];
-  const all = stock().slice().sort((x, y) => (y.t || 0) - (x.t || 0));
+  const inCart = (S.f.cart || []).map(c => c.it.imei);
+  const all = stock().filter(o => inCart.indexOf(o.imei) < 0).sort((x, y) => (y.t || 0) - (x.t || 0));
   if (!q) list = all;
   else if (d.length >= 3 && d.length === q.replace(/\s/g, '').length) list = all.filter(o => imeiHas(o, d));
   else if (q.length >= 2) list = all.filter(o => (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0 || imeiHas(o, q));
@@ -725,24 +735,30 @@ function hiImei(imei, d) {
   const i = imei.indexOf(d); if (i < 0) return esc(imeiPretty(imei));
   return esc(imei.slice(0, i)) + '<b style="color:var(--ink)">' + esc(d) + '</b>' + esc(imei.slice(i + d.length));
 }
-function pickItem(i) { S.f.item = S.f.res[i]; S.f.cur = S.f.item.cur === 'SUM' ? 'SUM' : 'USD'; render(); }
+function pickItem(i) { const it = S.f.res[i]; if (!it) return; const f = S.f; f.cart = f.cart || []; if (!f.cart.length) f.cur = it.cur === 'SUM' ? 'SUM' : 'USD'; f.cart.push({ it, price: '' }); f.adding = false; f.q = ''; f.focusPrice = f.cart.length - 1; render(); }
 
+function cartTotal() { return (S.f.cart || []).reduce((a, c) => a + numVal(c.price), 0); }
 function profitCalc() {
-  const it = S.f.item; const price = numVal(S.f.price); const r = formCtx().rate;
-  if (!it || !price || !r || it.price == null) return null;
-  const bp = it.price, bv = it.cur;
-  if (S.f.cur === 'USD') { const u = price - (bv === 'USD' ? bp : bp / r); return { u, z: u * r }; }
-  const z = price - (bv === 'SUM' ? bp : bp * r); return { u: z / r, z };
+  const r = formCtx().rate; const cart = S.f.cart || [];
+  if (!cart.length || !r) return null;
+  let u = 0;
+  for (const c of cart) {
+    const it = c.it; const price = numVal(c.price);
+    if (!price || it.price == null) return null;
+    const bp = it.price, bv = it.cur;
+    u += S.f.cur === 'USD' ? price - (bv === 'USD' ? bp : bp / r) : (price - (bv === 'SUM' ? bp : bp * r)) / r;
+  }
+  return { u, z: u * r };
 }
 function updProfit() {
-  const el = $('prof'); if (!el) return;
-  const p = profitCalc();
-  el.innerHTML = p ? `Sof foyda: <span class="${pnCls(p.u)}">${profitStr(p.u, p.z)}</span>` : 'Sof foyda: —';
+  const t = $('tot'); if (t) { const tot = cartTotal(); t.textContent = tot ? money(tot, S.f.cur) : '—'; }
+  const el = $('prof');
+  if (el) { const p = profitCalc(); el.innerHTML = p ? `Sof foyda: <span class="${pnCls(p.u)}">${profitStr(p.u, p.z)}</span>` : 'Sof foyda: —'; }
   updRest();
 }
 function updRest() {
   const el = $('rest'); if (!el) return;
-  const price = numVal(S.f.price), down = numVal(S.f.down);
+  const price = cartTotal(), down = numVal(S.f.down);
   el.textContent = price ? money(Math.max(0, price - down), S.f.cur) : '—';
 }
 
@@ -781,24 +797,31 @@ function addNewClient(canSkip) {
 const clientSpec = (c) => c ? (c.id ? { id: c.id, name: c.name } : { name: c.name, tel: c.tel, noSave: !!c.noSave }) : null;
 
 async function saveSale() {
-  const f = S.f; const price = numVal(f.price);
+  const f = S.f; const cart = f.cart || [];
   if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
-  if (!price) return toast('Sotilgan narxni kiriting', true);
+  if (!cart.length) return toast('Telefon tanlang', true);
+  const bad = cart.findIndex(c => !numVal(c.price));
+  if (bad >= 0) { const el = $(bad ? 'price' + bad : 'price'); if (el) el.focus(); return toast(cart.length > 1 ? (bad + 1) + '-telefonning sotilgan narxini kiriting' : 'Sotilgan narxni kiriting', true); }
+  const total = cartTotal();
   if (f.nas) {
     if (!f.client) return toast('Nasiyaga sotishda mijoz majburiy', true);
     if (!f.due) return toast('To\'lov muddatini tanlang', true);
-    if (numVal(f.down) >= price) return toast('“Hozir berdi” narxdan kam bo\'lsin', true);
+    if (numVal(f.down) >= total) return toast('“Hozir berdi” ' + (cart.length > 1 ? 'jami summadan' : 'narxdan') + ' kam bo\'lsin', true);
   }
-  const p = { imei: f.item.imei, cur: f.cur, price, client: clientSpec(f.client), date: f.date || '',
+  const p = { items: cart.map(c => ({ imei: c.it.imei, price: numVal(c.price) })), cur: f.cur, client: clientSpec(f.client), date: f.date || '',
     nasiya: f.nas ? { down: numVal(f.down), due: f.due } : null };
+  if (cart.length === 1) { p.imei = p.items[0].imei; p.price = p.items[0].price; }
   try {
     const r = await call('sell', p);
     if (r.pending) { toast('Ustoz tasdiqlashiga yuborildi'); bgReload(); tab('home'); return; }
-    f.item.status = 'Sotildi';
-    S.d.sotilgan.push({ t: Date.now(), imei: f.item.imei, brand: f.item.brand, model: f.item.model, cur: f.cur, price, to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate, r: r.receipt.no + 2 });
+    cart.forEach((c, i) => {
+      c.it.status = 'Sotildi';
+      S.d.sotilgan.push({ t: Date.now(), imei: c.it.imei, brand: c.it.brand, model: c.it.model, cur: f.cur, price: numVal(c.price), to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate, r: r.receipt.no + 2 + i });
+    });
     bgReload();
     const invite = f.nas ? f.client : null;
-    S.stack = ['home', 'chek']; S.params = [{}, { rc: Object.assign({ mem: f.item.mem || '', batt: f.item.batt || '' }, r.receipt) }]; S.f = {}; render(); window.scrollTo(0, 0);
+    const it0 = cart[0].it;
+    S.stack = ['home', 'chek']; S.params = [{}, { rc: Object.assign({ mem: it0.mem || '', batt: it0.batt || '' }, r.receipt) }]; S.f = {}; render(); window.scrollTo(0, 0);
     haptic('success'); maybeInvite(invite);
   } catch (e) { toast(e.error, true); }
 }
@@ -823,12 +846,19 @@ SCREENS.chek = function (p) {
 };
 /** Eski sotuvdan chekni qayta tiklash (Tarix → Chek) */
 function receiptFrom(s) {
-  const buy = S.d.olingan.filter(o => o.imei === s.imei && (o.t || 0) <= (s.t || 0) + 60000).pop() || S.d.olingan.filter(o => o.imei === s.imei).pop() || {};
-  const rc = { no: s.r ? s.r - 2 : 0, t: s.t, brand: s.brand || buy.brand || '', model: s.model || buy.model || '', imei: s.imei, cond: buy.cond || '', mem: buy.mem || '', batt: buy.batt || '',
-    price: s.price, cur: s.cur, client: s.to || '', tel: s.tel || '', down: 0, rest: 0, due: '' };
+  const buyOf = (x) => S.d.olingan.filter(o => o.imei === x.imei && (o.t || 0) <= (x.t || 0) + 60000).pop() || S.d.olingan.filter(o => o.imei === x.imei).pop() || {};
+  const buy = buyOf(s);
+  // Bir savatda sotilganlar: bir xil vaqt va bir xil mijoz
+  const group = S.d.sotilgan.filter(x => x.t === s.t && (x.to || '') === (s.to || '') && x.cur === s.cur).sort((a, b) => (a.r || 0) - (b.r || 0));
+  const cart = group.length > 1 ? group : [s];
+  const total = cart.reduce((a, x) => a + (Number(x.price) || 0), 0);
+  const first = cart[0];
+  const rc = { no: first.r ? first.r - 2 : 0, t: s.t, brand: s.brand || buy.brand || '', model: s.model || buy.model || '', imei: s.imei, cond: buy.cond || '', mem: buy.mem || '', batt: buy.batt || '',
+    price: total, cur: s.cur, client: s.to || '', tel: s.tel || '', down: 0, rest: 0, due: '' };
+  if (cart.length > 1) rc.items = cart.map(x => { const b = buyOf(x); return { brand: x.brand || b.brand || '', model: x.model || b.model || '', imei: x.imei, cond: b.cond || '', mem: b.mem || '', batt: b.batt || '', price: x.price }; });
   const moves = (S.d.nasiya && S.d.nasiya.moves) || [];
   const m = moves.find(x => x.amal === 'Qarzga oldi' && Math.abs((x.t || 0) - (s.t || 0)) < 120000 && String(x.note || '').indexOf('IMEI …' + s.imei.slice(-4)) >= 0);
-  if (m) { rc.rest = m.sum; rc.down = Math.max(0, s.price - m.sum); rc.due = m.due ? dk(m.due) : ''; }
+  if (m) { rc.rest = m.sum; rc.down = Math.max(0, total - m.sum); rc.due = m.due ? dk(m.due) : ''; }
   return rc;
 }
 function openReceipt(i) {
@@ -837,12 +867,23 @@ function openReceipt(i) {
   go('chek', { rc: receiptFrom(s), again: true });
 }
 function receiptLines(rc) {
-  const l = [['Telefon', (rc.brand + ' ' + rc.model).trim()], ['IMEI', imeiPretty(rc.imei)]];
-  if (rc.mem) l.push(['Xotira', rc.mem]);
-  if (rc.batt) l.push(['Batareya', rc.batt + '%']);
-  if (rc.cond) l.push(['Holati', rc.cond === 'A/U' ? 'A/U (yangi)' : 'B/U (ishlatilgan)']);
-  if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
-  l.push(['Narx', money(rc.price, rc.cur)]);
+  const l = [];
+  if (rc.items && rc.items.length > 1) {
+    if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
+    rc.items.forEach((x, i) => {
+      l.push([(i + 1) + '. ' + (x.brand + ' ' + x.model).trim(), money(x.price, rc.cur)]);
+      const sp = [x.mem, x.batt ? x.batt + '%' : '', x.cond].filter(Boolean).join(' · ');
+      l.push(['    IMEI ' + imeiPretty(x.imei), sp]);
+    });
+    l.push(['Telefonlar soni', rc.items.length + ' ta']);
+  } else {
+    l.push(['Telefon', (rc.brand + ' ' + rc.model).trim()], ['IMEI', imeiPretty(rc.imei)]);
+    if (rc.mem) l.push(['Xotira', rc.mem]);
+    if (rc.batt) l.push(['Batareya', rc.batt + '%']);
+    if (rc.cond) l.push(['Holati', rc.cond === 'A/U' ? 'A/U (yangi)' : 'B/U (ishlatilgan)']);
+    if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
+    l.push(['Narx', money(rc.price, rc.cur)]);
+  }
   if (rc.rest > 0) { l.push(['To\'landi', money(rc.down, rc.cur)]); l.push(['Qolgan (nasiya)', money(rc.rest, rc.cur)]); if (rc.due) l.push(['Muddat', keyToDmy(rc.due)]); }
   return l;
 }
@@ -902,7 +943,7 @@ SCREENS.kiritish = function () {
   return `${header('Kiritish', 'Yangi yozuv qo\'shish')}
   ${rateBlock()}
   <div class="col">
-    ${row('sotdim', ICON.up, 'Sotdim', 'Ombordan IMEI bo\'yicha', 'sotish')}
+    ${row('sotdim', ICON.up, 'Sotdim', 'Ombordan, bir nechta telefon ham', 'sotish')}
     ${row('oldim', ICON.down, 'Oldim', 'Omborga yangi telefon', 'olish')}
     ${row('nasiyaForm', ICON.card, 'Nasiya', 'Qarzga berdim / to\'lov oldim', 'nasiya')}
     ${row('xarajat', ICON.doc, 'Xarajat', 'Ijara, kommunal, boshqa', 'xarajat')}
