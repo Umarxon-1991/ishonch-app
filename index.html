@@ -1309,6 +1309,26 @@ SCREENS.mijozlar = function () {
   <div class="col">${list.length ? list.map(row).join('') : '<div class="empty">Mijoz topilmadi</div>'}</div>
   <div class="tiny">Mijozni bossangiz: ismi va raqamini tuzatish yoki o'chirish. Ism o'zgarsa ham nasiya va qarzlari saqlanadi.</div>`;
 };
+async function ownersSheet(r) {
+  if (!r) { try { r = await call('owners', {}); } catch (e) { return toast(e.error, true); } }
+  const link = r.invite ? 'https://t.me/' + r.botUser + '?start=ega_' + r.invite.code : '';
+  openSheet(`<div class="h2">Do'kon egalari</div>
+    <div class="tiny">Egalar hamma narsani ko'radi va o'zgartira oladi. Kechki hisobot va ogohlantirishlar hammasiga keladi.</div>
+    <div class="col">${r.list.map(o => `<div class="item"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(o.name))}</div><div class="grow"><div class="t">${esc(o.name)}${o.me ? ' (siz)' : ''}</div><div class="m">Telegram ID ${esc(o.id)}</div></div>${o.me || r.list.length < 2 ? '' : `<button class="pill" onclick="ownerRemove('${esc(o.id)}')">Olib tashlash</button>`}</div>`).join('')}</div>
+    ${link ? `<div class="card"><div class="tiny" style="font-weight:700">Taklif havolasi (24 soat, bir marta)</div><div class="tiny" style="word-break:break-all">${esc(link)}</div>
+      <button class="btn gold" onclick="shareOwner('${esc(link)}')">Telegram orqali yuborish</button><button class="btn ghost" onclick="copyText('${esc(link)}')">Havolani nusxalash</button>
+      <div class="tiny">Ikkinchi ega shu havolani ochib, botda “Start” ni bossa, ega bo'lib qo'shiladi.</div></div>`
+      : `<button class="btn gold" onclick="ownerInvite()">+ Yana ega qo'shish</button>`}`);
+}
+async function ownerInvite() { try { ownersSheet(await call('ownerInvite', {})); } catch (e) { toast(e.error, true); } }
+async function ownerRemove(id) {
+  const b = event && event.target; if (b && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Rostdan? Yana bosing'; return; }
+  try { const r = await call('ownerRemove', { id }); toast('Olib tashlandi'); ownersSheet(r); } catch (e) { toast(e.error, true); }
+}
+function shareOwner(link) {
+  const u = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(uz(S.d.settings.shopName + ' ilovasiga do\'kon egasi sifatida qo\'shilish uchun havolani oching.'));
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u);
+}
 function clientSheet(id) {
   const c = clientById(id); if (!c) return toast('Mijoz topilmadi', true);
   const nm = ((S.d.nasiya && S.d.nasiya.moves) || []).filter(m => m.id === id).length;
@@ -1414,6 +1434,7 @@ SCREENS.sozlamalar = function () {
   <div class="sect">XODIMLAR</div>
   <div class="card" style="padding:2px 14px">
     <button class="setrow" onclick="go('shogirdlar')"><div class="grow">Shogirdlar va ruxsatlar</div><b>${S.d.staffCount} ta</b>${ICON.chev}</button>
+    <button class="setrow" onclick="ownersSheet()"><div class="grow">Do'kon egalari</div>${ICON.chev}</button>
     <button class="setrow" onclick="pinSheet()"><div class="grow">Mening PIN kodim</div><b>${S.d.hasPin ? 'O\'rnatilgan' : 'Yo\'q'}</b>${ICON.chev}</button>
   </div>
   <div class="sect">MA'LUMOTLAR</div>
