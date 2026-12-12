@@ -327,7 +327,7 @@ function renderNav() {
   nav.style.display = 'flex';
   const root = S.stack[0];
   const FORMS = ['sotdim', 'oldim', 'nasiyaForm', 'qarzForm', 'xarajat'];
-  const pOn = !!$('sheetbg') && S.plusOpen || FORMS.indexOf(cur()) >= 0;
+  const pOn = root === 'kiritish' || FORMS.indexOf(cur()) >= 0;
   const b = (key, label, icon) => {
     const on = root === key && !pOn; const c = on ? '#D9A93E' : '#6B655C';
     return `<button class="${on ? 'on' : ''}" onclick="tab('${key}')">${ICON.nav[icon](c)}${label}</button>`;
@@ -372,18 +372,7 @@ function startForm(scr, params) {
   closeSheet(); go(scr, params);
 }
 
-function plusSheet() {
-  S.plusOpen = true; setTimeout(() => { renderNav(); const bg = $('sheetbg'); if (bg) new MutationObserver((m, o) => { if (!document.body.contains(bg)) { S.plusOpen = false; renderNav(); o.disconnect(); } }).observe($('overlay'), { childList: true }); }, 0);
-  const row = (scr, icon, t, s, perm) => can(perm) ? `<button class="item" onclick="startForm('${scr}')">${icon}<div class="grow"><div class="t">${t}</div><div class="m">${s}</div></div>${ICON.chev}</button>` : '';
-  openSheet(`<div class="h2">Yangi yozuv</div>
-    ${row('sotdim', ICON.up, 'Sotdim', 'Ombordan IMEI bo\'yicha', 'sotish')}
-    ${row('oldim', ICON.down, 'Oldim', 'Omborga yangi telefon', 'olish')}
-    ${row('nasiyaForm', ICON.card, 'Nasiya', 'Qarzga berdim / to\'lov oldim', 'nasiya')}
-    ${row('xarajat', ICON.doc, 'Xarajat', 'Ijara, kommunal, boshqa', 'xarajat')}
-    ${isOwner() ? row('qarzForm', ICON.card, 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}
-    ${isOwner() ? `<button class="item" onclick="closeSheet();go('mijozlar')">${ICON.nav.qarz('#8A6212')}<div class="grow"><div class="t">Mijozlar</div><div class="m">Ro'yxat, qo'shish, tahrirlash</div></div>${ICON.chev}</button>` : ''}`);
-}
-
+function plusSheet() { tab('kiritish'); }
 function openSheet(html) {
   closeSheet();
   const bg = document.createElement('div');
@@ -896,6 +885,20 @@ async function sendReceipt(toClient) {
     else toast(toClient ? 'Mijoz botga ulanmagan — chek sizga yuborildi, uni mijozga forward qiling' : 'Chek botda sizga yuborildi');
   } catch (e) { toast(e.error, true); }
 }
+
+SCREENS.kiritish = function () {
+  const row = (scr, icon, t, sub, perm) => can(perm) ? `<button class="item" onclick="startForm('${scr}')">${icon}<div class="grow"><div class="t">${t}</div><div class="m">${sub}</div></div>${ICON.chev}</button>` : '';
+  return `${header('Kiritish', 'Yangi yozuv qo\'shish')}
+  ${rateBlock()}
+  <div class="col">
+    ${row('sotdim', ICON.up, 'Sotdim', 'Ombordan IMEI bo\'yicha', 'sotish')}
+    ${row('oldim', ICON.down, 'Oldim', 'Omborga yangi telefon', 'olish')}
+    ${row('nasiyaForm', ICON.card, 'Nasiya', 'Qarzga berdim / to\'lov oldim', 'nasiya')}
+    ${row('xarajat', ICON.doc, 'Xarajat', 'Ijara, kommunal, boshqa', 'xarajat')}
+    ${isOwner() ? row('qarzForm', ICON.card, 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}
+    ${isOwner() ? `<button class="item" onclick="go('mijozlar')">${ICON.nav.qarz('#8A6212')}<div class="grow"><div class="t">Mijozlar</div><div class="m">Ro'yxat, qo'shish, tahrirlash</div></div>${ICON.chev}</button>` : ''}
+  </div>`;
+};
 
 // ── Oldim ──
 // Model takliflari: shu brenddagi avvalgi modellar, katta-kichik harf farqisiz bitta (eng ko'p yozilgani)
