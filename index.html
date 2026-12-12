@@ -1071,7 +1071,7 @@ SCREENS.oldim = function () {
   <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
   ${n ? `<div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>${f.cart.map((c, i) => buyCartRow(c, i)).join('')}
   <div class="card row between" style="padding:10px 14px"><span class="h2">Jami · ${n} ta</span><span id="btot" class="h2">${money(buyTotal(), f.cur)}</span></div>
-  <div class="tiny" style="font-weight:700;margin-top:6px">KEYINGI TELEFON <span style="font-weight:500">· maʼlumotlar saqlanib turadi, faqat IMEI'ni almashtiring</span></div>` : ''}
+  <div class="tiny" style="font-weight:700;margin-top:6px">KEYINGI TELEFON</div>` : ''}
   <button class="btn gold" onclick="openScanner(false)">📷 IMEI'ni skanerlash</button>
   <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
   <div id="imeiInfo"></div>
@@ -1081,7 +1081,7 @@ SCREENS.oldim = function () {
   <div id="imei2Info"></div>
   <div class="row" style="gap:10px;align-items:flex-start">
     <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" style="padding-right:44px" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value;clearTimeout(window._mn);const el=this;window._mn=setTimeout(()=>{const n=memNorm(el.value);if(n.indexOf('/')>0&&n!==el.value){el.value=n;S.f.mem=n;}},1200)" onblur="this.value=memNorm(this.value);S.f.mem=this.value">${micBtn('mem', 'mem')}</div></label>
-    <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="87" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
+    <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="%" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
   </div>
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
   <label class="f">Olingan narxi<input class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value"></label>
@@ -1139,7 +1139,7 @@ function buyItemFromForm(quiet) {
 function addBuyCart() {
   const it = buyItemFromForm(); if (!it) return;
   const f = S.f; f.cart.push(it);
-  f.imei = ''; f.imei2 = ''; f.batt = ''; f.rebuy = false; f.focusImei = true;
+  f.imei = ''; f.imei2 = ''; f.batt = ''; f.model = ''; f.mem = ''; f.tacAuto = false; f._brSet = ''; f.rebuy = false; f.focusImei = true;
   haptic('success'); render();
 }
 
