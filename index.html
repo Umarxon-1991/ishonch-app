@@ -221,16 +221,36 @@ async function call(action, p, quiet) {
 }
 
 // ───────────── Navigatsiya ─────────────
+// Oldim/Sotdim qoralamasi: boshqa menyuga o'tib ketsa yoki ilova yopilsa ham yozilganlar saqlanadi
+const DRAFT_SCREENS = ['oldim', 'sotdim', 'nasiyaForm', 'qarzForm', 'xarajat'];
+const draftKey = (sc) => 'draft_' + ((S.d && S.d.me && S.d.me.tgId) || '') + '_' + sc;
+function draftHas(f) { return !!(f && ((f.cart && f.cart.length) || f.imei || f.imei2 || f.model || f.price || f.client || f.from || f.note || f.sum || f.type)); }
+function saveDraft() {
+  const sc = cur(); if (DRAFT_SCREENS.indexOf(sc) < 0) return;
+  try { if (draftHas(S.f)) localStorage.setItem(draftKey(sc), JSON.stringify(Object.assign({}, S.f, { _t: Date.now() }))); else localStorage.removeItem(draftKey(sc)); } catch (e) {}
+}
+function loadDraft(sc, params) {
+  if (DRAFT_SCREENS.indexOf(sc) < 0) return {};
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(sc)) || 'null'); if (!d || !draftHas(d)) return {};
+    const cid = (c) => c ? String(c.id || c.label || c.name || '') : '';
+    if (params && params.client && d.client && cid(params.client) !== cid(d.client)) return {}; // boshqa mijoz uchun ochildi
+    if (params && params.imei && sc === 'sotdim') { (d.cart || []).length || (delete d.cartInit); } delete d.cartInit; delete d.adding; delete d.q; d._restored = 1; return d; } catch (e) { return {}; }
+}
+function clearDraft(sc) { try { localStorage.removeItem(draftKey(sc)); } catch (e) {} S.f = {}; }
+function draftBar(sc) { return S.f._restored ? `<div class="row between" style="background:#FFF6E0;border-radius:12px;padding:8px 12px;font-size:13px"><span>Oldin yozilganlar tiklandi${S.f.cart && S.f.cart.length ? ' (' + S.f.cart.length + ' ta)' : ''}</span><a onclick="if(confirm('Hammasi o\\'chirilsinmi?')){clearDraft('${sc}');render()}" style="font-weight:800;color:var(--bad)">Tozalash</a></div>` : ''; }
+document.addEventListener('input', () => { clearTimeout(window._dr); window._dr = setTimeout(saveDraft, 400); });
+document.addEventListener('visibilitychange', saveDraft);
 function go(screen, params) {
-  closeScanner();
+  closeScanner(); saveDraft();
   S.stack.push(screen); S.params.push(params || {});
-  S.f = {};
+  S.f = loadDraft(screen, params);
   render(); window.scrollTo(0, 0);
 }
-function tab(screen, params) { closeScanner(); S.stack = [screen]; S.params = [params || {}]; S.f = {}; render(); window.scrollTo(0, 0); }
+function tab(screen, params) { closeScanner(); saveDraft(); S.stack = [screen]; S.params = [params || {}]; S.f = loadDraft(screen, params); render(); window.scrollTo(0, 0); }
 function back() {
-  closeScanner();
-  if (S.stack.length > 1) { S.stack.pop(); S.params.pop(); S.f = {}; render(); window.scrollTo(0, 0); }
+  closeScanner(); saveDraft();
+  if (S.stack.length > 1) { S.stack.pop(); S.params.pop(); S.f = loadDraft(cur(), par()); render(); window.scrollTo(0, 0); }
 }
 const cur = () => S.stack[S.stack.length - 1];
 const par = () => S.params[S.params.length - 1];
@@ -326,6 +346,7 @@ function render() {
   renderNav();
   if (tg) { if (S.stack.length > 1) tg.BackButton.show(); else tg.BackButton.hide(); }
   const after = AFTER[sc]; if (after) after(par());
+  if (DRAFT_SCREENS.indexOf(sc) >= 0) saveDraft();
 }
 
 function renderNav() {
@@ -683,10 +704,11 @@ function subLine() {
 SCREENS.sotdim = function (p) {
   const f = S.f;
   f.cart = f.cart || [];
-  if (p.imei && !f.cartInit) { f.cartInit = 1; const it = stock().find(o => imeiIs(o, p.imei)); if (it) { f.cart.push({ it, price: '' }); f.cur = it.cur === 'SUM' ? 'SUM' : 'USD'; } }
+  if (p.imei && !f.cartInit) { f.cartInit = 1; const it = stock().find(o => imeiIs(o, p.imei)); if (it && !f.cart.some(c => c.it.imei === it.imei)) { f.cart.push({ it, price: '' }); f.cur = it.cur === 'SUM' ? 'SUM' : 'USD'; } }
   f.cur = f.cur || 'USD';
   const n = f.cart.length; const searching = !n || f.adding;
   return `${header('Telefon sotdim', subLine())}
+  ${draftBar('sotdim')}
   ${dateRow()}
   <div class="col"><div class="tiny" style="font-weight:700">Mijoz <span style="font-weight:500">· nasiyada majburiy</span></div>${clientPicker(true)}</div>
   ${n ? `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
@@ -815,7 +837,7 @@ async function saveSale() {
   if (cart.length === 1) { p.imei = p.items[0].imei; p.price = p.items[0].price; }
   try {
     const r = await call('sell', p);
-    if (r.pending) { toast('Ustoz tasdiqlashiga yuborildi'); bgReload(); tab('home'); return; }
+    if (r.pending) { toast('Ustoz tasdiqlashiga yuborildi'); clearDraft('sotdim'); bgReload(); tab('home'); return; }
     cart.forEach((c, i) => {
       c.it.status = 'Sotildi';
       S.d.sotilgan.push({ t: Date.now(), imei: c.it.imei, brand: c.it.brand, model: c.it.model, cur: f.cur, price: numVal(c.price), to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate, r: r.receipt.no + 2 + i });
@@ -823,7 +845,7 @@ async function saveSale() {
     bgReload();
     const invite = f.nas ? f.client : null;
     const it0 = cart[0].it;
-    S.stack = ['home', 'chek']; S.params = [{}, { rc: Object.assign({ mem: it0.mem || '', batt: it0.batt || '' }, r.receipt) }]; S.f = {}; render(); window.scrollTo(0, 0);
+    clearDraft('sotdim'); S.stack = ['home', 'chek']; S.params = [{}, { rc: Object.assign({ mem: it0.mem || '', batt: it0.batt || '' }, r.receipt) }]; S.f = {}; render(); window.scrollTo(0, 0);
     haptic('success'); maybeInvite(invite);
   } catch (e) { toast(e.error, true); }
 }
@@ -983,6 +1005,7 @@ SCREENS.oldim = function () {
   const brands = S.d.brands; const n = f.cart.length;
   const r = formCtx().rate;
   return `${header('Telefon oldim', 'Olingan tovarlar varag\'iga yoziladi')}
+  ${draftBar('oldim')}
   ${dateRow()}
   <div class="col"><div class="tiny" style="font-weight:700">Kimdan olindi? <span style="font-weight:500">· ixtiyoriy</span></div>${clientPicker(true)}</div>
   <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
@@ -1074,7 +1097,7 @@ async function saveBuy() {
     const r = await call('buy', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : (list.length > 1 ? list.length + ' ta telefon omborga qo\'shildi ✅' : 'Omborga qo\'shildi ✅'));
     if (!r.pending) list.forEach(c => S.d.olingan.push({ t: Date.now(), brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, from: base.from, cur: base.cur, price: canCost() ? c.price : undefined, cond: c.cond, status: 'Ombor' }));
-    bgReload(); tab('home');
+    clearDraft('oldim'); bgReload(); tab('home');
   } catch (e) {
     if (e.code === 'REBUY' && list.length === 1) { S.f.rebuy = false; updImei(); }
     toast(e.error, true);
@@ -1329,8 +1352,10 @@ function moveForm(kind) {
   const isN = kind === 'nasiya';
   const amals = isN ? [['Qarzga oldi', 'Qarzga berdim'], ['Qarzini berdi', 'To\'lov oldim'], ['Qaytim berildi', 'Qaytim berdim']] : [['Qarz oldim', 'Qarz oldim'], ['Qarzni qaytardim', 'Qaytardim']];
   f.amal = f.amal || amals[0][0];
+  const _bar = draftBar(cur());
   const needDue = f.amal === 'Qarzga oldi' || f.amal === 'Qarz oldim';
   return `${header(isN ? 'Nasiya' : 'Qarzlarim', subLine())}
+  ${_bar}
   ${dateRow()}
   <div class="seg">${amals.map(a => `<button class="${f.amal === a[0] ? 'on' : ''}" onclick="S.f.amal='${a[0]}';render()">${a[1]}</button>`).join('')}</div>
   <div class="col"><div class="tiny" style="font-weight:700">${isN ? 'Mijoz' : 'Kimdan'}</div>${clientPicker()}</div>
@@ -1368,7 +1393,7 @@ async function saveMove(kind) {
     const r = await call(kind === 'nasiya' ? 'nasiya' : 'qarz', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Saqlandi ✅');
     const invite = kind === 'nasiya' && !r.pending ? f.client : null;
-    bgReload(); back(); maybeInvite(invite);
+    clearDraft(cur()); bgReload(); back(); maybeInvite(invite);
   } catch (e) { toast(e.error, true); }
 }
 
@@ -1377,6 +1402,7 @@ SCREENS.xarajat = function () {
   const f = S.f; f.cur = f.cur || 'USD';
   const types = Array.from(new Set(['Ijara to\'lovi', 'Kommunal', 'Oylik', 'Ovqat', 'Boshqa'].concat((S.d.xarajat || []).map(x => x.type)))).filter(Boolean);
   return `${header('Xarajat', subLine())}
+  ${draftBar('xarajat')}
   ${dateRow()}
   <div class="col"><div class="tiny" style="font-weight:700">Xarajat turi</div><div class="chips">${types.map((t, i) => `<button class="chip ${f.type === t ? 'on' : ''}" onclick="S.f.type=${esc(JSON.stringify(t))};render()">${esc(t)}</button>`).join('')}</div>
   <input class="inp" placeholder="yoki o'zingiz yozing" value="${esc(f.type || '')}" oninput="S.f.type=this.value"></div>
@@ -1393,7 +1419,7 @@ async function saveExpense() {
   try {
     const r = await call('expense', { type: f.type.trim(), cur: f.cur, sum: numVal(f.sum), note: f.note || '', date: f.date || '' });
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Xarajat saqlandi ✅');
-    bgReload(); back();
+    clearDraft('xarajat'); bgReload(); back();
   } catch (e) { toast(e.error, true); }
 }
 
