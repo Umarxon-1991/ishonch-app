@@ -222,12 +222,14 @@ async function call(action, p, quiet) {
 
 // ───────────── Navigatsiya ─────────────
 function go(screen, params) {
+  closeScanner();
   S.stack.push(screen); S.params.push(params || {});
   S.f = {};
   render(); window.scrollTo(0, 0);
 }
-function tab(screen, params) { S.stack = [screen]; S.params = [params || {}]; S.f = {}; render(); window.scrollTo(0, 0); }
+function tab(screen, params) { closeScanner(); S.stack = [screen]; S.params = [params || {}]; S.f = {}; render(); window.scrollTo(0, 0); }
 function back() {
+  closeScanner();
   if (S.stack.length > 1) { S.stack.pop(); S.params.pop(); S.f = {}; render(); window.scrollTo(0, 0); }
 }
 const cur = () => S.stack[S.stack.length - 1];
@@ -690,7 +692,7 @@ SCREENS.sotdim = function (p) {
   ${n ? `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
   <div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>
   ${f.cart.map((c, i) => cartCard(c, i)).join('')}` : ''}
-  ${searching ? `<div class="card col" style="gap:8px">${n ? `<div class="row between"><span class="h2">Yana telefon qo'shish</span><a onclick="S.f.adding=false;render()" style="font-size:13px;font-weight:700">Yopish</a></div>` : ''}<label class="f">Qidirish: IMEI (3 ta raqam) yoki model<input id="q" class="inp" autocomplete="off" placeholder="Masalan 8899 yoki iPhone" oninput="S.f.q=this.value;searchStock()" value="${esc(f.q || '')}"></label><div id="res" class="col"></div></div>`
+  ${searching ? `<div class="card col" style="gap:8px">${n ? `<div class="row between"><span class="h2">Yana telefon qo'shish</span><a onclick="S.f.adding=false;render()" style="font-size:13px;font-weight:700">Yopish</a></div>` : ''}<button class="btn gold" onclick="openScanner('sell')">📷 Skanerlab qo'shish</button><label class="f">Qidirish: IMEI (3 ta raqam) yoki model<input id="q" class="inp" autocomplete="off" placeholder="Masalan 8899 yoki iPhone" oninput="S.f.q=this.value;searchStock()" value="${esc(f.q || '')}"></label><div id="res" class="col"></div></div>`
     : `<button class="btn ghost" onclick="S.f.adding=true;S.f.q='';render();setTimeout(()=>{const q=$('q');if(q)q.focus()},50)">+ Yana telefon qo'shish</button>`}
   ${n ? `
   <div class="card col" style="gap:6px"><div class="row between"><span class="h2">Jami${n > 1 ? ' · ' + n + ' ta' : ''}</span><span id="tot" class="h2">—</span></div>
@@ -977,15 +979,21 @@ function fixModel() {
   const box = $('modelSug'); if (box && document.activeElement !== $('model')) box.innerHTML = '';
 }
 SCREENS.oldim = function () {
-  const f = S.f; f.cur = f.cur || 'USD'; f.cond = f.cond || 'A/U';
-  const brands = S.d.brands;
+  const f = S.f; f.cur = f.cur || 'USD'; f.cond = f.cond || 'A/U'; f.cart = f.cart || [];
+  const brands = S.d.brands; const n = f.cart.length;
   const r = formCtx().rate;
   return `${header('Telefon oldim', 'Olingan tovarlar varag\'iga yoziladi')}
   ${dateRow()}
-  <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];render()">${esc(b)}</button>`).join('')}</div></div>
-  <label class="f">Telefon modeli<input id="model" class="inp" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan iPhone 15 Pro 256GB" value="${esc(f.model || '')}" oninput="S.f.model=this.value;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)"></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
-  <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;updImei()"></label>
+  <div class="col"><div class="tiny" style="font-weight:700">Kimdan olindi? <span style="font-weight:500">· ixtiyoriy</span></div>${clientPicker(true)}</div>
+  <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
+  ${n ? `<div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>${f.cart.map((c, i) => buyCartRow(c, i)).join('')}
+  <div class="card row between" style="padding:10px 14px"><span class="h2">Jami · ${n} ta</span><span id="btot" class="h2">${money(buyTotal(), f.cur)}</span></div>
+  <div class="tiny" style="font-weight:700;margin-top:6px">KEYINGI TELEFON <span style="font-weight:500">· maʼlumotlar saqlanib turadi, faqat IMEI'ni almashtiring</span></div>` : ''}
+  <div class="row" style="gap:8px"><button class="btn gold" style="flex:1" onclick="openScanner(false)">📷 IMEI skanerlash</button><button class="btn ghost" style="flex:1" onclick="openScanner(true)">📷 Ketma-ket</button></div>
+  <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
   <div id="imeiInfo"></div>
+  <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
+  <label class="f">Telefon modeli<input id="model" class="inp" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan iPhone 15 Pro" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)"></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
   <div class="row" style="gap:10px;align-items:flex-start">
@@ -993,14 +1001,187 @@ SCREENS.oldim = function () {
     <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="87" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
   </div>
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
-  <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
   <label class="f">Olingan narxi<input class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value"></label>
-  <div class="col"><div class="tiny" style="font-weight:700">Kimdan olindi? <span style="font-weight:500">· ixtiyoriy</span></div>${clientPicker(true)}</div>
+  <button class="btn ghost" onclick="addBuyCart()">+ Savatga qo'shish${n ? '' : ' (bir nechta telefon olinsa)'}</button>
   <label class="f">Izoh (ixtiyoriy)<input class="inp" autocomplete="off" value="${esc(f.note || '')}" oninput="S.f.note=this.value"></label>
   <div class="tiny">${r ? 'Kurs ($1 = ' + fmt(r) + ') yozuvga qotiriladi, tannarx jadvalda o\'zi hisoblanadi.' : ''}</div>
-  <button class="btn" onclick="saveBuy()">Omborga qo'shish</button>`;
+  <button class="btn" onclick="saveBuy()">Omborga qo'shish${n ? ' · ' + (n + (S.f.imei ? 1 : 0)) + ' ta telefon' : ''}</button>`;
 };
-AFTER.oldim = function () { updImei(); updImei2(); };
+AFTER.oldim = function () { updImei(); updImei2(); if (S.f.focusImei) { S.f.focusImei = false; const el = $('imei'); if (el) el.focus(); } };
+
+function buyCartRow(c, i) {
+  const spec = [c.mem, c.batt ? '🔋' + c.batt + '%' : '', c.cond].filter(Boolean).join(' · ');
+  return `<div class="card col" style="gap:6px;padding:10px 12px"><div class="row between" style="gap:8px;align-items:flex-start"><div class="grow"><div style="font-weight:800">${i + 1}. ${esc(c.brand)} ${esc(c.model)}</div><div class="tiny">${spec ? esc(spec) + ' · ' : ''}IMEI ${esc(imeiPretty(c.imei))}${c.imei2 ? ' · 2: …' + esc(c.imei2.slice(-4)) : ''}${c.rebuy ? ' · qayta olindi' : ''}</div>${c.guess ? '<div class="tiny" style="color:var(--warn);font-weight:700">Model IMEI bo\'yicha topilmadi, formadagi model qo\'yildi — tekshiring</div>' : ''}</div><a onclick="S.f.cart.splice(${i},1);render()" style="font-size:13px;font-weight:700;color:var(--bad);white-space:nowrap">Olib tashlash</a></div>
+  <input class="inp" inputmode="decimal" autocomplete="off" value="${esc(c.price || '')}" placeholder="Narxi" oninput="fmtMoneyInput(this);S.f.cart[${i}].price=this.value;const t=$('btot');if(t)t.textContent=money(buyTotal(),S.f.cur)"></div>`;
+}
+function buyTotal() { return (S.f.cart || []).reduce((a, c) => a + numVal(c.price), 0); }
+
+/** IMEI'ning birinchi 8 raqami (TAC) bo'yicha avval kiritilgan modelni topish — ilova o'zi o'rganadi */
+function tacFind(imei) {
+  if (!imei || imei.length < 8) return null;
+  const tac = imei.slice(0, 8);
+  const pool = S.d.olingan.concat((S.f.cart || []).map(c => Object.assign({ t: Date.now() }, c)));
+  let best = null;
+  pool.forEach(o => { [o.imei, o.imei2].forEach(x => { if (x && x.slice(0, 8) === tac && o.model && (!best || (o.t || 0) >= (best.t || 0))) best = o; }); });
+  return best ? { brand: best.brand, model: best.model, mem: best.mem || '' } : null;
+}
+function tacFill() {
+  const f = S.f; if ((f.imei || '').length < 8) return;
+  if (f.model && !f.tacAuto) return;
+  const m = tacFind(f.imei); if (!m) return;
+  const changed = f.model !== m.model;
+  f.brand = m.brand; f.model = m.model; if (m.mem && (!f.mem || f.tacAuto)) f.mem = m.mem; f.tacAuto = true;
+  if (changed) { const md = $('model'); if (md) md.value = m.model; const mm = $('mem'); if (mm) mm.value = f.mem || ''; document.querySelectorAll('.chips .chip').forEach(b => { if (S.d.brands.indexOf(b.textContent) >= 0) b.classList.toggle('on', b.textContent === m.brand); }); }
+}
+
+/** Formadagi telefonni tekshirish (savat yoki bitta saqlash uchun) */
+function buyItemFromForm(quiet) {
+  const f = S.f; const say = (m) => { if (!quiet) toast(m, true); return null; };
+  if (!f.brand) return say('Brendni tanlang');
+  if (!String(f.model || '').trim()) return say('Modelni yozing');
+  if ((f.imei || '').length !== 15) return say('IMEI aniq 15 ta raqam bo\'lsin');
+  const i2 = f.imei2 || '';
+  if (i2 && i2.length !== 15) return say('IMEI 2 ham aniq 15 ta raqam bo\'lsin (yoki bo\'sh qoldiring)');
+  if (i2 && i2 === f.imei) return say('IMEI 2 birinchisi bilan bir xil');
+  if (i2 && stock().some(o => imeiIs(o, i2))) return say('IMEI 2 omborda bor');
+  if (!numVal(f.price)) return say('Narxni kiriting');
+  if (f.batt && (Number(f.batt) < 1 || Number(f.batt) > 100)) return say('Batareya 1 dan 100 gacha bo\'lsin');
+  const inCart = (f.cart || []).some(c => c.imei === f.imei || c.imei2 === f.imei || (i2 && (c.imei === i2 || c.imei2 === i2)));
+  if (inCart) return say('Bu IMEI savatda bor');
+  const same = S.d.olingan.filter(o => imeiIs(o, f.imei));
+  if (same.some(o => o.status === 'Ombor')) return say('Bu IMEI omborda bor');
+  if (same.length && !f.rebuy) return say('Bu IMEI avval sotilgan. “Qayta olinyaptimi?” ni yoqing');
+  return { brand: f.brand, model: f.model.trim(), imei: f.imei, imei2: i2, mem: memNorm(f.mem), batt: f.batt ? Number(f.batt) : '', cond: f.cond, price: f.price, rebuy: !!f.rebuy };
+}
+function addBuyCart() {
+  const it = buyItemFromForm(); if (!it) return;
+  const f = S.f; f.cart.push(it);
+  f.imei = ''; f.imei2 = ''; f.batt = ''; f.rebuy = false; f.focusImei = true;
+  haptic('success'); render();
+}
+
+async function saveBuy() {
+  const f = S.f; f.cart = f.cart || [];
+  if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
+  let items = f.cart.slice();
+  if (f.imei || !items.length) { const it = buyItemFromForm(); if (!it) return; items.push(it); }
+  const bad = items.findIndex(c => !numVal(c.price));
+  if (bad >= 0) return toast((bad + 1) + '-telefonning narxini kiriting', true);
+  const base = { cur: f.cur, from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', date: f.date || '' };
+  const list = items.map(c => ({ brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, cond: c.cond, price: numVal(c.price), rebuy: !!c.rebuy }));
+  const p = list.length === 1 ? Object.assign(base, list[0]) : Object.assign(base, { items: list });
+  try {
+    const r = await call('buy', p);
+    toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : (list.length > 1 ? list.length + ' ta telefon omborga qo\'shildi ✅' : 'Omborga qo\'shildi ✅'));
+    if (!r.pending) list.forEach(c => S.d.olingan.push({ t: Date.now(), brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, from: base.from, cur: base.cur, price: canCost() ? c.price : undefined, cond: c.cond, status: 'Ombor' }));
+    bgReload(); tab('home');
+  } catch (e) {
+    if (e.code === 'REBUY' && list.length === 1) { S.f.rebuy = false; updImei(); }
+    toast(e.error, true);
+  }
+}
+
+// ── IMEI skaner (kamera) ──
+const luhnOk = (d) => { let s = 0; for (let i = 0; i < d.length; i++) { let x = +d[d.length - 1 - i]; if (i % 2) { x *= 2; if (x > 9) x -= 9; } s += x; } return s % 10 === 0; };
+function imeisIn(text) { return (String(text || '').match(/\d{15,}/g) || []).map(x => x.length === 15 ? x : '').filter(x => x && luhnOk(x)); }
+let SCAN = null;
+function loadZxing() {
+  if (window.ZXing) return Promise.resolve();
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; s.onload = ok; s.onerror = () => no(new Error('Skaner yuklanmadi. Internetni tekshiring.')); document.head.appendChild(s); });
+}
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); o.frequency.value = 1500; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 90); } catch (e) {} }
+async function openScanner(multi) {
+  const f = S.f;
+  if (multi === true && !numVal(f.price)) return toast('Ketma-ket skanerlashdan oldin narxni yozing (keyin har birini savatda o\'zgartirsa bo\'ladi)', true);
+  closeScanner();
+  const ov = document.createElement('div'); ov.id = 'scan';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:999;background:#000;display:flex;flex-direction:column';
+  ov.innerHTML = `<div style="position:relative;flex:1;overflow:hidden"><video id="scanv" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>
+  <div style="position:absolute;left:8%;right:8%;top:38%;height:22%;border:3px solid #D9A93E;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)"></div>
+  <div id="scanmsg" style="position:absolute;left:0;right:0;top:16px;text-align:center;color:#fff;font-weight:700;padding:0 16px">Qutidagi yoki telefondagi IMEI shtrix-kodini ramkaga to'g'rilang</div></div>
+  <div style="background:#1C1A17;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px">
+  ${multi ? '<div id="scancnt" style="color:#D9A93E;font-weight:800;text-align:center">Savatda: ' + (f.cart || []).length + ' ta</div>' : ''}
+  <div style="display:flex;gap:10px"><label class="btn ghost" style="flex:1;text-align:center;color:#fff;border-color:#555">Rasmdan<input type="file" accept="image/*" capture="environment" style="display:none" onchange="scanFile(this.files[0])"></label><button class="btn gold" style="flex:1" onclick="closeScanner();render()">${multi ? 'Tayyor' : 'Yopish'}</button></div></div>`;
+  document.body.appendChild(ov);
+  SCAN = { multi, seen: {}, stop: [] };
+  const msg = (t) => { const m = $('scanmsg'); if (m) m.textContent = t; };
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    if (!SCAN) { stream.getTracks().forEach(t => t.stop()); return; }
+    SCAN.stop.push(() => stream.getTracks().forEach(t => t.stop()));
+    const v = $('scanv'); v.srcObject = stream; await v.play().catch(() => {});
+    if ('BarcodeDetector' in window) {
+      const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'qr_code', 'data_matrix', 'pdf417'] });
+      let alive = true; SCAN.stop.push(() => { alive = false; });
+      const tick = async () => { if (!alive) return; try { const r = await det.detect(v); r.forEach(x => scanHit(x.rawValue)); } catch (e) {} setTimeout(tick, 120); };
+      tick();
+    } else {
+      await loadZxing(); if (!SCAN) return;
+      const Z = window.ZXing; const hints = new Map();
+      hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
+      hints.set(Z.DecodeHintType.TRY_HARDER, true);
+      const reader = new Z.BrowserMultiFormatReader(hints, 150);
+      SCAN.stop.push(() => { try { reader.reset(); } catch (e) {} });
+      reader.decodeFromVideoElementContinuously(v, (res) => { if (res) scanHit(res.getText()); });
+    }
+  } catch (e) {
+    msg('Kamera ochilmadi: ' + (e && e.name === 'NotAllowedError' ? 'ruxsat berilmadi. Telegram sozlamalarida kameraga ruxsat bering yoki “Rasmdan” tugmasini bosing.' : (e.message || e)) );
+  }
+}
+async function scanFile(file) {
+  if (!file) return;
+  const msg = (t) => { const m = $('scanmsg'); if (m) m.textContent = t; };
+  msg('Rasm o\'qilyapti…');
+  try {
+    const url = URL.createObjectURL(file); let texts = [];
+    if ('BarcodeDetector' in window) {
+      const img = await createImageBitmap(file); const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'qr_code', 'data_matrix'] });
+      texts = (await det.detect(img)).map(x => x.rawValue);
+    }
+    if (!texts.length) {
+      await loadZxing(); const Z = window.ZXing; const hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true);
+      try { const r = await new Z.BrowserMultiFormatReader(hints).decodeFromImageUrl(url); texts = [r.getText()]; } catch (e) {}
+    }
+    URL.revokeObjectURL(url);
+    const n = texts.map(t => scanHit(t)).filter(Boolean).length;
+    if (!n) msg('Rasmda IMEI topilmadi. Shtrix-kodni yaqinroqdan, tekis suratga oling.');
+  } catch (e) { msg('Rasmni o\'qib bo\'lmadi'); }
+}
+function scanHit(text) {
+  if (!SCAN) return false;
+  const list = imeisIn(text); if (!list.length) return false;
+  let any = false;
+  list.forEach(imei => {
+    const now = Date.now(); if (SCAN.seen[imei] && now - SCAN.seen[imei] < 4000) return; SCAN.seen[imei] = now;
+    const msg = (t) => { const m = $('scanmsg'); if (m) m.textContent = t; };
+    const f = S.f;
+    if (SCAN.multi === 'sell') {
+      const it = stock().find(o => imeiIs(o, imei));
+      if (!it) { msg('…' + imei.slice(-4) + ' — omborda yo\'q'); haptic('error'); return; }
+      f.cart = f.cart || [];
+      if (f.cart.some(c => c.it.imei === it.imei)) { msg('…' + imei.slice(-4) + ' — savatda bor'); return; }
+      if (!f.cart.length) f.cur = it.cur === 'SUM' ? 'SUM' : 'USD';
+      f.cart.push({ it, price: '' }); f.adding = false; any = true; beep(); haptic('success');
+      msg('✓ ' + it.brand + ' ' + it.model + ' · …' + imei.slice(-4));
+      const c = $('scancnt'); if (c) c.textContent = 'Savatda: ' + f.cart.length + ' ta';
+      return;
+    }
+    if (stock().some(o => imeiIs(o, imei))) { msg('…' + imei.slice(-4) + ' — bu telefon omborda bor'); haptic('error'); return; }
+    if ((f.cart || []).some(c => c.imei === imei || c.imei2 === imei)) { msg('…' + imei.slice(-4) + ' — savatda bor'); return; }
+    any = true; beep(); haptic('success');
+    if (!SCAN.multi) { f.imei = imei; f.rebuy = false; tacFill(); closeScanner(); render(); return; }
+    const m = tacFind(imei);
+    const sold = S.d.olingan.some(o => imeiIs(o, imei));
+    const it = { brand: m ? m.brand : f.brand, model: m ? m.model : String(f.model || '').trim(), imei, imei2: '', mem: m && m.mem ? m.mem : memNorm(f.mem), batt: '', cond: f.cond, price: f.price, rebuy: sold, guess: !m };
+    if (!it.brand || !it.model) { msg('…' + imei.slice(-4) + ' — modeli noma\'lum. Avval formaga brend va modelni yozing.'); delete SCAN.seen[imei]; any = false; return; }
+    f.cart.push(it);
+    msg('✓ ' + it.brand + ' ' + it.model + ' · …' + imei.slice(-4) + (it.guess ? ' (model formadan — tekshiring)' : '') + (sold ? ' (avval sotilgan, qayta olindi)' : ''));
+    const c = $('scancnt'); if (c) c.textContent = 'Savatda: ' + f.cart.length + ' ta';
+  });
+  return any;
+}
+function closeScanner() { if (SCAN) { SCAN.stop.forEach(fn => { try { fn(); } catch (e) {} }); SCAN = null; } const o = $('scan'); if (o) o.remove(); }
+
 function updImei2() {
   const el = $('imei2Info'); if (!el) return;
   const i = S.f.imei2 || '';
@@ -1026,33 +1207,6 @@ function updImei() {
   }
   el.innerHTML = h + '</div>';
 }
-async function saveBuy(force) {
-  const f = S.f;
-  if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
-  if (!f.brand) return toast('Brendni tanlang', true);
-  if (!String(f.model || '').trim()) return toast('Modelni yozing', true);
-  if ((f.imei || '').length !== 15) return toast('IMEI aniq 15 ta raqam bo\'lsin', true);
-  const i2 = f.imei2 || '';
-  if (i2 && i2.length !== 15) return toast('IMEI 2 ham aniq 15 ta raqam bo\'lsin (yoki bo\'sh qoldiring)', true);
-  if (i2 && i2 === f.imei) return toast('IMEI 2 birinchisi bilan bir xil', true);
-  if (i2 && stock().some(o => imeiIs(o, i2))) return toast('IMEI 2 omborda bor', true);
-  if (!numVal(f.price)) return toast('Narxni kiriting', true);
-  if (f.batt && (Number(f.batt) < 1 || Number(f.batt) > 100)) return toast('Batareya 1 dan 100 gacha bo\'lsin', true);
-  const same = S.d.olingan.filter(o => imeiIs(o, f.imei));
-  if (same.some(o => o.status === 'Ombor')) return toast('Bu IMEI omborda bor', true);
-  if (same.length && !f.rebuy) return toast('Bu IMEI avval sotilgan. “Qayta olinyaptimi?” ni yoqing', true);
-  const p = { brand: f.brand, model: f.model.trim(), imei: f.imei, imei2: i2, mem: memNorm(f.mem), batt: f.batt ? Number(f.batt) : '', cond: f.cond, cur: f.cur, price: numVal(f.price), from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', rebuy: !!f.rebuy, date: f.date || '' };
-  try {
-    const r = await call('buy', p);
-    toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Omborga qo\'shildi ✅');
-    if (!r.pending) S.d.olingan.push({ t: Date.now(), brand: p.brand, model: p.model, imei: p.imei, imei2: p.imei2, mem: p.mem, batt: p.batt, from: p.from, cur: p.cur, price: canCost() ? p.price : undefined, cond: p.cond, status: 'Ombor' });
-    bgReload(); tab('home');
-  } catch (e) {
-    if (e.code === 'REBUY') { S.f.rebuy = false; updImei(); }
-    toast(e.error, true);
-  }
-}
-
 // ── Nasiya / Qarzlarim formasi ──
 function moveForm(kind) {
   const f = S.f; f.cur = f.cur || 'USD';
