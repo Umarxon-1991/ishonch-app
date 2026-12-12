@@ -1032,16 +1032,30 @@ SCREENS.nasiya = function () {
   const closed = all.filter(s => s.status === 'Yopilgan');
   const tu = debtors.filter(s => s.usd > 0).reduce((a, s) => a + s.usd, 0), tz = debtors.filter(s => s.uzs > 0).reduce((a, s) => a + s.uzs, 0);
   const over = debtors.filter(s => s.status === 'Qarzdor' && s.due && dk(s.due) < t).length;
-  const list = (f.t === 'q' ? debtors : closed).filter(s => !f.q || s.label.toLowerCase().indexOf(f.q.toLowerCase()) >= 0);
+  const isOver = s => s.status === 'Qarzdor' && s.due && dk(s.due) < t;
+  if (f.t !== 'q') f.o = 0;
+  const list = (f.t === 'q' ? debtors : closed).filter(s => !f.o || isOver(s)).filter(s => !f.q || s.label.toLowerCase().indexOf(f.q.toLowerCase()) >= 0);
   S.f.list = list;
   return `${header('Nasiya', '', isOwner() ? `<div class="row" style="gap:6px"><button class="pill" onclick="go('eslatma')">Eslatma</button><button class="pill" onclick="go('mijozlar')">Mijozlar</button></div>` : '')}
   <div class="seg"><button class="${f.t === 'q' ? 'on' : ''}" onclick="S.f.t='q';render()">Qarzdorlar · ${debtors.length}</button><button class="${f.t === 'y' ? 'on' : ''}" onclick="S.f.t='y';render()">Yopilgan · ${closed.length}</button></div>
   <div class="dark"><div class="sub">Mijozlardagi jami qarz</div><div class="big" style="color:var(--bad-dk)">${tu ? usd(tu) : (tz ? '' : '$0')}</div>${tz ? `<div style="font-size:18px;font-weight:800;color:var(--bad-dk)">${tu ? '+ ' : ''}${uzs(tz)}</div>` : ''}
-  <div class="row" style="gap:8px"><div class="tile"><div class="l">Qarzdorlar</div><div class="v">${debtors.filter(s => s.status === 'Qarzdor').length} kishi</div></div><div class="tile"><div class="l">Muddati o'tgan</div><div class="v" style="color:${over ? 'var(--bad-dk)' : 'inherit'}">${over} ta</div></div></div></div>
+  ${tileFilter('Qarzdorlar', debtors.filter(s => s.status === 'Qarzdor').length + ' kishi', over)}</div>
   ${can('nasiya') ? `<div class="row"><button class="btn sm gold" onclick="startForm('nasiyaForm',{amal:'Qarzga oldi'})">+ Qarzga berdim</button><button class="btn sm" onclick="startForm('nasiyaForm',{amal:'Qarzini berdi'})">To'lov oldim</button></div>` : ''}
   <input class="inp" placeholder="Qidirish: ism yoki telefon" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},350)">
-  <div class="col">${list.length ? list.map((s, i) => debtorRow(s, i, t)).join('') : '<div class="empty">Ro\'yxat bo\'sh</div>'}</div>`;
+  ${filterChip()}<div class="col" id="dlist">${list.length ? list.map((s, i) => debtorRow(s, i, t)).join('') : '<div class="empty">Ro\'yxat bo\'sh</div>'}</div>`;
 };
+// Summary tiles: tap = filter list (all / only overdue) and scroll to it
+function tileFilter(l1, v1, over) {
+  const o = S.f.t === 'q' && S.f.o, on = 'outline:2px solid var(--gold);outline-offset:-2px;';
+  return `<div class="row" style="gap:8px"><div class="tile" role="button" tabindex="0" style="cursor:pointer;${S.f.t === 'q' && !o ? on : ''}" onclick="debtFilter(0)"><div class="l">${l1}</div><div class="v">${v1}</div></div><div class="tile" role="button" tabindex="0" style="cursor:pointer;${o ? on : ''}" onclick="debtFilter(1)"><div class="l">Muddati o'tgan</div><div class="v" style="color:${over ? 'var(--bad-dk)' : 'inherit'}">${over} ta</div></div></div>`;
+}
+function filterChip() {
+  return S.f.t === 'q' && S.f.o ? `<div class="row" style="justify-content:space-between;align-items:center"><div class="tiny">Faqat muddati o'tganlar ko'rsatilmoqda</div><button class="pill" onclick="debtFilter(0)">Hammasi ✕</button></div>` : '';
+}
+function debtFilter(o) {
+  S.f.t = 'q'; S.f.o = o; render();
+  const el = document.getElementById('dlist'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function debtorRow(s, i, t) {
   let st = '', cls = 'b-gray', meta = '';
   if (s.status === 'Qarzdor') {
@@ -1076,14 +1090,14 @@ SCREENS.qarzlarim = function () {
   const tu = open.filter(s => s.cur === 'USD').reduce((a, s) => a + s.qoldiq, 0);
   const tz = open.filter(s => s.cur !== 'USD').reduce((a, s) => a + s.qoldiq, 0);
   const over = open.filter(s => s.due && dk(s.due) < t).length;
-  const f = S.f; f.t = f.t || 'q';
-  S.f.list = f.t === 'q' ? open : closed;
+  const f = S.f; f.t = f.t || 'q'; if (f.t !== 'q') f.o = 0;
+  S.f.list = f.t === 'q' ? open.filter(s => !f.o || (s.due && dk(s.due) < t)) : closed;
   return `${header('Qarzlarim', '', `<button class="pill" onclick="go('mijozlar')">Mijozlar</button>`)}
   <div class="seg"><button class="${f.t === 'q' ? 'on' : ''}" onclick="S.f.t='q';render()">Ochiq · ${open.length}</button><button class="${f.t === 'y' ? 'on' : ''}" onclick="S.f.t='y';render()">Yopilgan · ${closed.length}</button></div>
   <div class="dark"><div class="sub">Men qaytarishim kerak</div><div class="big" style="color:var(--bad-dk)">${tu ? usd(tu) : (tz ? '' : '$0')}</div>${tz ? `<div style="font-size:18px;font-weight:800;color:var(--bad-dk)">${tu ? '+ ' : ''}${uzs(tz)}</div>` : ''}
-  <div class="row" style="gap:8px"><div class="tile"><div class="l">Kimlarga</div><div class="v">${open.length} kishiga</div></div><div class="tile"><div class="l">Muddati o'tgan</div><div class="v" style="color:${over ? 'var(--bad-dk)' : 'inherit'}">${over} ta</div></div></div></div>
+  ${tileFilter('Kimlarga', open.length + ' kishiga', over)}</div>
   <div class="row"><button class="btn sm gold" onclick="startForm('qarzForm',{amal:'Qarz oldim'})">+ Qarz oldim</button><button class="btn sm" onclick="startForm('qarzForm',{amal:'Qarzni qaytardim'})">Qaytardim</button></div>
-  <div class="col">${S.f.list.length ? S.f.list.map((s, i) => {
+  ${filterChip()}<div class="col" id="dlist">${S.f.list.length ? S.f.list.map((s, i) => {
     const name = s.label.split(' · ')[0]; const tel = digits(s.label.split(' · ')[1] || '');
     let st = s.status === 'Yopildi' ? ['Yopildi', 'b-sale'] : (s.due && dk(s.due) < t ? ['Muddati o\'tgan', 'b-exp'] : ['Qarzdorman', 'b-nas']);
     const meta = s.status === 'Yopildi' ? (s.lastRet ? 'qaytarildi ' + dm(s.lastRet) : '') : (s.due ? 'muddat ' + dm(s.due) : 'muddatsiz');
