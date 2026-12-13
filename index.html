@@ -153,6 +153,7 @@ const memNorm = (v) => {
     b = romSnap(b);
     return a + '/' + (b <= 4 ? b + 'TB' : b);
   }
+  raw = raw.replace(/giga\w*|gig\b|гб|гиг\w*/gi, 'gb').replace(/tera\w*|тб|тера\w*/gi, 'tb');
   v = raw.toUpperCase().replace(/\s+/g, ''); if (!v) return ''; if (/^\d+$/.test(v)) return Number(v) <= 4 ? v + 'TB' : v + 'GB'; if (/^\d+(GB|TB)$/.test(v)) return v; if (/^\d+G$/.test(v)) return v + 'B'; if (/^\d+T$/.test(v)) return v + 'B'; return v;
 };
 // Ovoz bilan yozish (telefon qo'llasa). Qo'llamasa — klaviaturadagi 🎤 tugmasi.
@@ -1148,7 +1149,8 @@ function parsePhrase(text) {
   cut(/\s(\d{1,2})\s*(?:ga|ka|ge|da|ta|g|на|\/|\+|x|х)\s*(\d{1,4})\s*(?:gb|tb|гб|тб)?(?=\s)/i, m => { if (![1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 24].includes(+m[1])) return false; r.mem = memNorm(m[1] + ' ga ' + m[2]); });
   // "ga 2 225" kabi buzilgan: RAM eshitilmagan, faqat ROM'ni olamiz
   if (!r.mem) cut(/\s(?:ga|ka|на)\s+(?:\d{1,2}\s+)?(\d{2,4})(?:\s*(?:gb|гб))?(?=\s)/i, m => { const b = romSnap(m[1]); if (!ROMS.includes(b)) return false; r.mem = b + 'GB'; });
-  if (!r.mem) cut(/\s(\d{2,4})\s*(?:gb|гб)(?=\s)/i, m => { r.mem = memNorm(String(romSnap(m[1]))); });
+  if (!r.mem) cut(/\s(\d{2,4})\s*(?:gb|giga\w*|gig|гб|гиг\w*|g b|ji bi|jibi|gee bee)(?=\s)/i, m => { r.mem = memNorm(String(romSnap(m[1]))); });
+  if (!r.mem) cut(/\s(1|2)\s*(?:tb|tera\w*|тб|тера\w*)(?=\s)/i, m => { r.mem = m[1] + 'TB'; });
   cut(/\s(yangi|новый|новая)(?=\s)/i, () => { r.cond = 'A/U'; });
   cut(/\s(ishlatilgan|b\/u|б\/у|бу|b u)(?=\s)/i, () => { r.cond = 'B/U'; });
   r.rest = t.replace(/\s+/g, ' ').trim();
@@ -1298,7 +1300,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-g';
+const APP_VER = '12.13-h';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
