@@ -580,7 +580,7 @@ const AFTER = {};
 const BRAND_ICON = '<svg width="18" height="18" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c1b19"/><rect x="56" y="166" width="400" height="180" rx="90" fill="#2f9e5e"/><circle cx="366" cy="256" r="68" fill="#f4f1ea"/></svg>';
 const brandWord = () => 'Dök<span style="color:#2f9e5e">On</span>dor';
 const BRAND_BOT = 'dokondor_uz_bot';
-const BRAND_SLOGAN = "do'koningizning raqamli eshigi!";
+const BRAND_SLOGAN = 'Dökoningizning raqamli eşigi!';
 function openBrand() { const u = 'https://t.me/' + BRAND_BOT; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u); }
 function brandFoot() { return `<div class="row" onclick="openBrand()" style="justify-content:center;gap:6px;margin:18px 0 6px;opacity:.75;font-size:12px;color:var(--mut,#6B655C);cursor:pointer">${BRAND_ICON}<span><b style="color:#1c1b19">${brandWord()}</b> orqali ishlaydi · <span style="text-decoration:underline">@${BRAND_BOT}</span></span></div><div onclick="openBrand()" style="text-align:center;margin:0 0 8px;font-size:12px;font-style:italic;color:#2f9e5e;cursor:pointer">${brandWord()} — ${BRAND_SLOGAN}</div>`; }
 SCREENS.home = function () {
@@ -1538,7 +1538,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-za';
+const APP_VER = '12.13-zb';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
