@@ -430,7 +430,7 @@ function inviteSheet(name, tel, afterSave) {
   const url = botLink();
   const txt = 'Assalomu alaykum' + (name ? ', ' + name : '') + '! ' + (S.d.settings.shopName || '') + ' do\'konining botiga ulaning: qarz eslatmasi va xarid chekingiz shu yerga keladi. Botni ochib, “Raqamimni yuborish” tugmasini bosing.';
   openSheet(`<div class="h2">${afterSave ? 'Saqlandi ✅ · ' : ''}${esc(name || 'Mijoz')} botga ulanmagan</div>
-    <div class="tiny">Ulansa, unga to'lov muddati eslatmasi va “to'lov qabul qilindi” xabari avtomatik boradi. Mijoz QR kodni telefoni bilan skanerlasin yoki havolani yuboring, keyin botda <b>“Raqamimni yuborish”</b> tugmasini bossin${tel ? ' (raqami ' + esc(telPretty(tel)) + ' bo\'lishi kerak)' : ''}.</div>
+    <div class="tiny">Ulansa, unga xarid cheki, to'lov muddati eslatmasi va “to'lov qabul qilindi” xabari avtomatik boradi. Mijoz QR kodni telefoni bilan skanerlasin yoki havolani yuboring, keyin botda <b>“Raqamimni yuborish”</b> tugmasini bossin${tel ? ' (raqami ' + esc(telPretty(tel)) + ' bo\'lishi kerak)' : ''}.</div>
     <div class="center" style="min-height:0"><img alt="QR" width="200" height="200" style="border-radius:12px;background:#fff;padding:8px" src="https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=${encodeURIComponent(url)}"></div>
     <div class="tiny" style="text-align:center">${esc(url)}</div>
     <button class="btn gold" onclick="shareInvite(${esc(JSON.stringify(txt))})">Telegram orqali yuborish</button>
@@ -1013,7 +1013,7 @@ async function saveSale() {
       S.d.sotilgan.push({ t: Date.now(), imei: c.it.imei, brand: c.it.brand, model: c.it.model, cur: cartCur(c), price: numVal(c.price), to: f.client ? f.client.name : '', tel: f.client ? f.client.tel : '', rate: formCtx().rate, r: r.receipt.no + 2 + i });
     });
     bgReload();
-    const invite = f.nas ? f.client : null;
+    const invite = f.client && f.client.tel ? f.client : null;
     const it0 = cart[0].it;
     clearDraft('sotdim'); S.stack = ['home', 'chek']; S.params = [{}, { rc: Object.assign({ mem: it0.mem || '', batt: it0.batt || '', kurs: formCtx().rate }, r.receipt) }]; S.f = {}; render(); window.scrollTo(0, 0);
     haptic('success'); maybeInvite(invite);
@@ -1034,6 +1034,7 @@ SCREENS.chek = function (p) {
   ${sellerLine() ? `<button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:inherit;padding:2px 0" onclick="${isOwner() ? 'sellerSheet()' : ''}">${esc(sellerLine())}</button>` : isOwner() ? `<button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:var(--gold);font-weight:700;padding:2px 0" onclick="sellerSheet()">+ Sotuvchi ismi va telefonini qo'shish</button>` : ''}
   <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
+  ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Mijozni botga ulash (QR / havola)</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o'zimga)</button>
   ${p.again ? '' : `<button class="btn" onclick="tab('home')">Tayyor</button>`}
   <div class="tiny" style="text-align:center">${p.again ? 'Chekni istalgan payt shu yerdan qayta ochasiz: Telefon tarixi → Sotildi → Chek. ' : 'Keyin ham topasiz: Telefon tarixi (🔍) → Sotildi → Chek. '}Mijoz botga /start bosib raqamini yuborgan bo'lsa, bot chekni unga o'zi yuboradi. Aks holda chek sizga keladi — uni mijozga forward qilasiz.</div>`;
@@ -1346,7 +1347,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-s';
+const APP_VER = '12.13-t';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
