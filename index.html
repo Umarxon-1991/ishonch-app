@@ -708,6 +708,7 @@ const segHtml = (id, opts, val) => `<div class="seg" id="${id}" data-v="${esc(va
 function segPick(b, v) { const p = b.parentNode; p.dataset.v = v; Array.from(p.children).forEach(c => c.classList.toggle('on', c === b)); }
 const fIn = (id, label, val, extra) => `<label class="f">${label}<input id="${id}" class="inp" autocomplete="off" value="${esc(val == null ? '' : val)}" ${extra || ''}></label>`;
 const fMoney = (val) => fIn('e_sum', 'Summa', val ? fmt2(val) : '', 'inputmode="decimal" oninput="fmtMoneyInput(this)"');
+const fCurMoney = (cur, val) => `<div class="col"><div class="tiny" style="font-weight:700">Summa</div><div class="row" style="gap:8px;align-items:stretch"><input id="e_sum" class="inp" style="flex:1;min-width:0" autocomplete="off" inputmode="decimal" oninput="fmtMoneyInput(this)" value="${esc(val ? fmt2(val) : '')}"><div class="seg mini" id="e_cur" data-v="${esc(cur || 'USD')}">${[['USD', '$'], ['SUM', 'so\'m']].map(o => `<button class="${o[0] === (cur || 'USD') ? 'on' : ''}" onclick="segPick(this,'${o[0]}')">${o[1]}</button>`).join('')}</div></div></div>`;
 const fCur = (val) => `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div>${segHtml('e_cur', [['USD', 'USD'], ['SUM', 'SUM']], val || 'USD')}</div>`;
 const fTel = (val) => fIn('e_tel', 'Telefon (+998)', val ? telPretty(val) : '', 'inputmode="numeric" placeholder="90 123 45 67"');
 function recEditSheet(kind, r, t) {
@@ -722,18 +723,18 @@ function recEditSheet(kind, r, t) {
       ${fIn('e_imei2', 'IMEI 2 (ixtiyoriy)', x.imei2, 'inputmode="numeric" maxlength="15"')}
       <div class="row" style="gap:10px">${fIn('e_mem', 'Xotira', x.mem || '', 'placeholder="128GB"')}${fIn('e_batt', 'Batareya %', x.batt || '', 'inputmode="numeric" maxlength="3"')}</div>
       <div class="col"><div class="tiny" style="font-weight:700">Holati</div>${segHtml('e_cond', [['A/U', 'A/U'], ['B/U', 'B/U']], x.cond || 'A/U')}</div>
-      ${fCur(x.cur)}${fMoney(x.price)}
+      ${fCurMoney(x.cur, x.price)}
       ${fIn('e_from', 'Kimdan', x.from)}${fTel(x.tel)}${fIn('e_note', 'Izoh', x.note)}`;
   } else if (kind === 'sotilgan') {
-    body = `${fCur(x.cur)}${fMoney(x.price)}${fIn('e_to', 'Kimga', x.to)}${fTel(x.tel)}`;
+    body = `${fCurMoney(x.cur, x.price)}${fIn('e_to', 'Kimga', x.to)}${fTel(x.tel)}`;
   } else if (kind === 'nasiya' || kind === 'qarz') {
     const am = kind === 'nasiya' ? ['Qarzga oldi', 'Qarzini berdi', 'Qaytim berildi'] : ['Qarz oldim', 'Qarzni qaytardim'];
     body = `<div class="tiny">${esc(x.label)}</div>
       <div class="col"><div class="tiny" style="font-weight:700">Amal</div>${segHtml('e_amal', am.map(a => [a, a]), x.amal)}</div>
-      ${fCur(x.cur)}${fMoney(x.sum)}
+      ${fCurMoney(x.cur, x.sum)}
       ${fIn('e_due', 'To\'lov muddati (ixtiyoriy)', x.due ? dk(x.due) : '', 'type="date"')}${fIn('e_note', 'Izoh', x.note)}`;
   } else {
-    body = `${fIn('e_type', 'Xarajat turi', x.type)}${fCur(x.cur)}${fMoney(x.sum)}${fIn('e_note', 'Izoh', x.note)}`;
+    body = `${fIn('e_type', 'Xarajat turi', x.type)}${fCurMoney(x.cur, x.sum)}${fIn('e_note', 'Izoh', x.note)}`;
   }
   openSheet(`<div class="h2">✎ ${REC_NAME[kind]}ni tahrirlash</div><div class="tiny">${dmy(x.t)}${hm(x.t) !== '00:00' ? ' ' + hm(x.t) : ''} · sana va kurs o'zgarmaydi${x.rate ? ' (kurs ' + fmt(x.rate) + ')' : ''}</div>
     <div class="col" style="max-height:60vh;overflow:auto">${body}</div>
@@ -929,7 +930,7 @@ SCREENS.sotdim = function (p) {
   ${draftBar('sotdim')}
   ${dateRow()}
   <div class="col"><div class="tiny" style="font-weight:700">Mijoz <span style="font-weight:500">· nasiyada majburiy</span></div>${clientPicker(true)}</div>
-  ${n ? `<div class="col"><div class="tiny" style="font-weight:700">${n > 1 ? 'Jami va nasiya valyutasi' : 'Valyuta'}</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';if(S.f.cart.length===1)S.f.cart[0].cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';if(S.f.cart.length===1)S.f.cart[0].cur='SUM';render()">SUM</button></div></div>
+  ${n ? `${n > 1 ? `<div class="row between" style="gap:8px"><div class="tiny" style="font-weight:700">Jami va nasiya valyutasi</div><div class="seg mini"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">$</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">so'm</button></div></div>` : ''}
   <div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>
   ${f.cart.map((c, i) => cartCard(c, i)).join('')}` : ''}
   ${searching ? `<div class="card col" style="gap:8px">${n ? `<div class="row between"><span class="h2">Yana telefon qo'shish</span><a onclick="S.f.adding=false;render()" style="font-size:13px;font-weight:700">Yopish</a></div>` : ''}<label class="f">Qidirish: IMEI (3 ta raqam) yoki model<input id="q" class="inp" autocomplete="off" placeholder="Masalan 8899 yoki iPhone" oninput="S.f.q=this.value;searchStock()" value="${esc(f.q || '')}"></label><div id="res" class="col"></div></div>`
@@ -1644,7 +1645,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zj';
+const APP_VER = '12.13-zk';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -1884,8 +1885,7 @@ function moveForm(kind) {
   ${dateRow()}
   <div class="seg">${amals.map(a => `<button class="${f.amal === a[0] ? 'on' : ''}" onclick="S.f.amal='${a[0]}';render()">${a[1]}</button>`).join('')}</div>
   <div class="col"><div class="tiny" style="font-weight:700">${isN ? 'Mijoz' : 'Kimdan'}</div>${clientPicker()}</div>
-  <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
-  <label class="f">Summa<input class="inp big" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.sum || '')}" oninput="fmtMoneyInput(this);S.f.sum=this.value"></label>
+  <div class="col"><div class="tiny" style="font-weight:700">Summa</div><div class="row" style="gap:8px;align-items:stretch"><input class="inp big" style="flex:1;min-width:0" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.sum || '')}" oninput="fmtMoneyInput(this);S.f.sum=this.value"><div class="seg mini"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">$</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">so'm</button></div></div></div>
   ${needDue ? `<label class="f">${isN ? 'To\'lov muddati' : 'Qaytarish muddati (ixtiyoriy)'}<input class="inp" type="date" min="${today()}" value="${f.due || ''}" onchange="S.f.due=this.value"></label>` : ''}
   <label class="f">Izoh (ixtiyoriy)<input class="inp" autocomplete="off" value="${esc(f.note || '')}" oninput="S.f.note=this.value"></label>
   ${clientDebtHint(kind)}
@@ -1941,8 +1941,7 @@ SCREENS.xarajat = function () {
   ${dateRow()}
   <div class="col"><div class="tiny" style="font-weight:700">Xarajat turi</div><div class="chips">${types.map((t, i) => `<button class="chip ${f.type === t ? 'on' : ''}" onclick="S.f.type=${esc(JSON.stringify(t))};render()">${esc(t)}</button>`).join('')}</div>
   <input class="inp" placeholder="yoki o'zingiz yozing" value="${esc(f.type || '')}" oninput="S.f.type=this.value"></div>
-  <div class="col"><div class="tiny" style="font-weight:700">Valyuta</div><div class="seg"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">USD</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">SUM</button></div></div>
-  <label class="f">Summa<input class="inp big" inputmode="decimal" autocomplete="off" value="${esc(f.sum || '')}" oninput="fmtMoneyInput(this);S.f.sum=this.value"></label>
+  <div class="col"><div class="tiny" style="font-weight:700">Summa</div><div class="row" style="gap:8px;align-items:stretch"><input class="inp big" style="flex:1;min-width:0" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.sum || '')}" oninput="fmtMoneyInput(this);S.f.sum=this.value"><div class="seg mini"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">$</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">so'm</button></div></div></div>
   <label class="f">Izoh (ixtiyoriy)<input class="inp" autocomplete="off" value="${esc(f.note || '')}" oninput="S.f.note=this.value"></label>
   <button class="btn" onclick="saveExpense()">Saqlash</button>`;
 };
