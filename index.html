@@ -195,13 +195,22 @@ function voiceToggle() {
   // Telegram ichida ilova mikrofoni ishlamagan bo'lsa — darhol klaviatura mikrofoniga
   if (!SR || localStorage.getItem('voiceKb') === '1') return voiceKb();
   let r; try { r = new SR(); } catch (e) { localStorage.setItem('voiceKb', '1'); return voiceKb(); }
-  r.lang = 'uz-UZ'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
+  r.lang = 'uz-UZ'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
   const v = VOICE = { r, fin: '', intr: '', alts: [], err: '', got: false };
   const btn = $('voiceBtn'); if (btn) { btn.textContent = '⏹'; btn.style.background = '#9A3F28'; btn.style.color = '#fff'; }
-  voiceHint('Gapiring… tugagach ⏹ ni bosing yoki jim turing');
+  voiceHint('Gapiring… shoshilmang. Gapirib bo\'lgach qizil ⏹ ni bosing.');
   r.onresult = (e) => {
-    let fin = '', intr = '', alts = [];
-    for (let i = 0; i < e.results.length; i++) { const res = e.results[i]; const t = String(res[0].transcript || '').trim(); if (res.isFinal) { fin += (fin ? ' ' : '') + t; if (e.results.length === 1) alts = Array.from(res).map(a => String(a.transcript || '').trim()).filter(Boolean); } else intr += (intr ? ' ' : '') + t; }
+    // continuous: Android ba'zan oldingi gapni takrorlab yuboradi — takrorini olib tashlaymiz
+    const fins = []; let intr = '', alts = [];
+    for (let i = 0; i < e.results.length; i++) {
+      const res = e.results[i]; const t = String(res[0].transcript || '').trim(); if (!t) continue;
+      if (!res.isFinal) { intr += (intr ? ' ' : '') + t; continue; }
+      const last = fins[fins.length - 1]; const lo = t.toLowerCase(), ll = (last || '').toLowerCase();
+      if (last && lo.startsWith(ll)) fins[fins.length - 1] = t; else if (last && ll.startsWith(lo)) {} else fins.push(t);
+      if (e.results.length === 1) alts = Array.from(res).map(a => String(a.transcript || '').trim()).filter(Boolean);
+    }
+    const fin = fins.join(' ');
+    if (intr && fin && intr.toLowerCase().startsWith(fin.toLowerCase())) intr = intr.slice(fin.length).trim();
     v.fin = fin; v.intr = intr; v.got = true; if (alts.length) v.alts = alts; voiceShow(fin, intr);
   };
   r.onerror = (e) => { v.err = e.error || 'xato'; };
@@ -1272,7 +1281,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-d';
+const APP_VER = '12.13-e';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
