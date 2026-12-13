@@ -580,8 +580,9 @@ const AFTER = {};
 const BRAND_ICON = '<svg width="18" height="18" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c1b19"/><rect x="56" y="166" width="400" height="180" rx="90" fill="#2f9e5e"/><circle cx="366" cy="256" r="68" fill="#f4f1ea"/></svg>';
 const brandWord = () => 'Dök<span style="color:#2f9e5e">On</span>dor';
 const BRAND_BOT = 'dokondor_uz_bot';
+const BRAND_SLOGAN = "do'koningizning raqamli eshigi!";
 function openBrand() { const u = 'https://t.me/' + BRAND_BOT; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u); }
-function brandFoot() { return `<div class="row" onclick="openBrand()" style="justify-content:center;gap:6px;margin:18px 0 6px;opacity:.75;font-size:12px;color:var(--mut,#6B655C);cursor:pointer">${BRAND_ICON}<span><b style="color:#1c1b19">${brandWord()}</b> orqali ishlaydi · <span style="text-decoration:underline">@${BRAND_BOT}</span></span></div>`; }
+function brandFoot() { return `<div class="row" onclick="openBrand()" style="justify-content:center;gap:6px;margin:18px 0 6px;opacity:.75;font-size:12px;color:var(--mut,#6B655C);cursor:pointer">${BRAND_ICON}<span><b style="color:#1c1b19">${brandWord()}</b> orqali ishlaydi · <span style="text-decoration:underline">@${BRAND_BOT}</span></span></div><div onclick="openBrand()" style="text-align:center;margin:0 0 8px;font-size:12px;font-style:italic;color:#2f9e5e;cursor:pointer">${brandWord()} — ${BRAND_SLOGAN}</div>`; }
 SCREENS.home = function () {
   if (!isOwner()) return shogirdHome();
   const st = stats(today(), today());
@@ -1034,7 +1035,7 @@ SCREENS.chek = function (p) {
   <div class="kv" style="font-size:17px"><span style="color:var(--ink);font-weight:800">Jami</span><span>${money(rc.price, rc.cur)}</span></div>
   <button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:inherit;padding:4px 0" onclick="warrantySheet()">${w ? esc(w.line) : 'Kafolat yo\'q'} <span style="color:var(--gold);font-weight:700">· o'zgartirish</span></button>
   ${sellerLine() ? `<button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:inherit;padding:2px 0" onclick="${isOwner() ? 'sellerSheet()' : ''}">${esc(sellerLine())}</button>` : isOwner() ? `<button class="tiny" style="display:block;width:100%;text-align:center;background:none;border:0;color:var(--gold);font-weight:700;padding:2px 0" onclick="sellerSheet()">+ Sotuvchi ismi va telefonini qo'shish</button>` : ''}
-  <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
+  <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div><div class="tiny" style="text-align:center;margin-top:2px;opacity:.75;font-style:italic;color:#2f9e5e">${BRAND_SLOGAN}</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Mijozni botga ulash (QR / havola)</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
@@ -1088,7 +1089,7 @@ SCREENS.ochek = function (p) {
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   <div class="kv" style="font-size:17px"><span style="font-weight:800">To'landi</span><span style="font-weight:800">${money(rc.price, rc.cur)}</span></div>
   ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine().replace('Sotuvchi:', 'Oluvchi:'))}</div>` : ''}
-  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
+  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div><div class="tiny" style="text-align:center;margin-top:2px;opacity:.75;font-style:italic;color:#2f9e5e">${BRAND_SLOGAN}</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali sotuvchiga yuborish</button>` : ''}
   ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Uni botga ulash (QR / havola)</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
@@ -1155,7 +1156,7 @@ function receiptBox(rc) {
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   <div class="kv" style="font-size:17px"><span style="font-weight:800">${tot}</span><span style="font-weight:800">${money(rc.price, rc.cur)}</span></div>
   ${sl ? `<div class="tiny" style="text-align:center">${esc(sl)}</div>` : ''}
-  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>`;
+  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div><div class="tiny" style="text-align:center;margin-top:2px;opacity:.75;font-style:italic;color:#2f9e5e">${BRAND_SLOGAN}</div></div>`;
 }
 /** Yozuvdan chekni qayta ochish */
 function recReceipt(kind, r, t) {
@@ -1189,7 +1190,7 @@ SCREENS.tchek = function (p) {
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   ${receiptLines(rc).map(l => l[2] === 'big' ? `<div class="kv" style="font-size:17px;color:#9A3F28"><span style="font-weight:800;color:#9A3F28">${esc(l[0])}</span><span style="font-weight:800;color:#9A3F28">${esc(l[1])}</span></div>` : l[2] === 'sub' ? `<div class="kv" style="margin-top:-6px"><span></span><span class="tiny" style="font-weight:600">${esc(l[1])}</span></div>` : `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
   ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
-  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
+  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div><div class="tiny" style="text-align:center;margin-top:2px;opacity:.75;font-style:italic;color:#2f9e5e">${BRAND_SLOGAN}</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Mijozni botga ulash (QR / havola)</button>` : ''}
   <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
@@ -1283,7 +1284,7 @@ function sellerLine() {
 function receiptPng(rc) {
   const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const last = !rc.pages || rc.page === rc.pages; const w = rc.kind === 'tolov' || rc.kind === 'olish' || rc.kind === 'harakat' || !last ? null : warranty(rc); const wd = w ? 1 : 0;
   const sl = rc.kind === 'olish' ? sellerLine().replace('Sotuvchi:', 'Oluvchi:') : sellerLine();
-  const H = 400 + lines.reduce((a, l) => a + (l[2] === 'sub' ? 34 : l[2] === 'big' ? 60 : 52), 0) + (wd ? 50 : 0) + (sl ? 44 : 0);
+  const H = 400 + lines.reduce((a, l) => a + (l[2] === 'sub' ? 34 : l[2] === 'big' ? 60 : 52), 0) + (wd ? 50 : 0) + (sl ? 44 : 0) + 34;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const _ft = x.fillText.bind(x); x.fillText = (t, a, b) => _ft(uz(t), a, b);
   x.fillStyle = '#F5F2EC'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#FFFFFF'; x.fillRect(30, 30, W - 60, H - 60);
@@ -1302,6 +1303,7 @@ function receiptPng(rc) {
   if (sl) { x.fillStyle = '#1C1A17'; x.font = '600 22px Manrope, sans-serif'; x.fillText(sl, W / 2, y); y += 44; }
   x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText(rc.kind === 'tolov' || rc.kind === 'olish' || rc.kind === 'harakat' ? 'Rahmat!' : 'Xaridingiz uchun rahmat!', W / 2, y);
   y += 40; x.font = '600 19px Manrope, sans-serif'; { const parts = [['Dök', '#9A9284'], ['On', '#2f9e5e'], ['dor orqali · t.me/' + BRAND_BOT, '#9A9284']]; const tw = parts.reduce((a, q) => a + x.measureText(q[0]).width, 0); let px = W / 2 - tw / 2; x.textAlign = 'left'; parts.forEach(q => { x.fillStyle = q[1]; _ft(q[0], px, y); px += x.measureText(q[0]).width; }); x.textAlign = 'center'; }
+  y += 32; x.fillStyle = '#2f9e5e'; x.font = 'italic 600 18px Manrope, sans-serif'; x.fillText(BRAND_SLOGAN, W / 2, y);
   return c.toDataURL('image/png');
 }
 /** Ko'p telefonli chek: har rasmda 20 tadan (Telegram rasm o'lchami chegarasi va o'qilishi uchun) */
@@ -1536,7 +1538,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-z';
+const APP_VER = '12.13-za';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
