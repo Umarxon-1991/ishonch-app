@@ -123,9 +123,10 @@ const specStr = (o) => [o && o.mem ? o.mem : '', o && o.batt ? '🔋' + o.batt +
 function uzWordsToNum(t) {
   const U = { nol: 0, bir: 1, ikki: 2, uch: 3, "to'rt": 4, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, "to'qqiz": 9, toqqiz: 9 };
   const T = { "o'n": 10, on: 10, yigirma: 20, "o'ttiz": 30, ottiz: 30, qirq: 40, ellik: 50, oltmish: 60, yetmish: 70, sakson: 80, "to'qson": 90, toqson: 90 };
+  const FIX = { key: 'ikki', kiy: 'ikki', iki: 'ikki', ikiy: 'ikki', sakiz: 'sakkiz', sakkis: 'sakkiz', sekiz: 'sakkiz', sakis: 'sakkiz', alti: 'olti', olt: 'olti', yus: 'yuz', elik: 'ellik', ellig: 'ellik', bes: 'besh', yeti: 'yetti', toqiz: 'toqqiz' };
   t = String(t).toLowerCase().replace(/[\u02bb\u02bc\u2018\u2019`]/g, "'")
     .replace(/(\d)([a-z\u0430-\u044f])/g, '$1 $2').replace(/([a-z\u0430-\u044f'])(\d)/g, '$1 $2')
-    .replace(/([a-z'])ga\b/g, '$1 ga');
+    .replace(/([a-z'])ga\b/g, '$1 ga').replace(/[a-z']+/g, (w) => FIX[w] || w);
   return t.replace(/[a-z']+(?:\s+[a-z']+)*/g, (ph) => {
     const w = ph.split(/\s+/); const out = []; let cur = null;
     const flush = () => { if (cur !== null) { out.push(String(cur)); cur = null; } };
@@ -138,6 +139,9 @@ function uzWordsToNum(t) {
     flush(); return out.join(' ');
   });
 }
+// Ovozdan noto'g'ri eshitilgan xotira hajmini eng yaqin haqiqiysiga tortish: 225 -> 256, 120 -> 128
+const ROMS = [16, 32, 64, 128, 256, 512, 1024];
+function romSnap(n) { n = +n; if (n < 12 || ROMS.includes(n)) return n; let best = n, d = 1e9; ROMS.forEach(r => { const x = Math.abs(Math.log(n / r)); if (x < d) { d = x; best = r; } }); return d < 0.25 ? best : n; }
 const memNorm = (v) => {
   let raw = uzWordsToNum(String(v || '').trim());
   const nums = raw.match(/\d+/g) || [];
@@ -146,6 +150,7 @@ const memNorm = (v) => {
     if (a > 4 && b <= 4) return a + '/' + b + 'TB';
     if (b > 4 && a <= 4 && a < b && /tb|тб/i.test(raw)) return b + '/' + a + 'TB';
     if (a > b) [a, b] = [b, a];
+    b = romSnap(b);
     return a + '/' + (b <= 4 ? b + 'TB' : b);
   }
   v = raw.toUpperCase().replace(/\s+/g, ''); if (!v) return ''; if (/^\d+$/.test(v)) return Number(v) <= 4 ? v + 'TB' : v + 'GB'; if (/^\d+(GB|TB)$/.test(v)) return v; if (/^\d+G$/.test(v)) return v + 'B'; if (/^\d+T$/.test(v)) return v + 'B'; return v;
@@ -1125,22 +1130,34 @@ function pickModel(m) { S.f.model = m; const i = $('model'); if (i) i.value = m;
 function parsePhrase(text) {
   let t = ' ' + uzWordsToNum(String(text || '')).replace(/\s+/g, ' ') + ' ';
   const r = {};
-  const cut = (re, fn) => { const m = t.match(re); if (m) { fn(m); t = t.replace(m[0], ' '); } };
+  const cut = (re, fn) => { const m = t.match(re); if (m && fn(m) !== false) t = t.replace(m[0], ' '); };
+  // ming / million: "3 million 500 ming" -> 3500000
+  const MLN = '(?:million|millon|mln|миллион|млн)', MNG = '(?:ming|минг|тысяч\\w*|тыс)';
+  t = t.replace(new RegExp('\\s(\\d+(?:[.,]\\d+)?)\\s*' + MLN + '(?:\\s+(\\d+)\\s*' + MNG + ')?(?=\\s)', 'gi'), (x, a, b) => ' ' + Math.round(parseFloat(a.replace(',', '.')) * 1e6 + (b ? +b * 1000 : 0)) + ' ');
+  t = t.replace(new RegExp('\\s(\\d+)\\s*' + MNG + '(?=\\s)', 'gi'), (x, a) => ' ' + (+a * 1000) + ' ');
+  const SOM = "(?:so'm\\w*|som\\w*|сум\\w*|сўм\\w*|sum)", DOL = '(?:dollar\\w*|\\$|долл\\w*|usd)';
+  // "1 200 000 so'm" / "narxi 1 200 000" -> 1200000
+  t = t.replace(new RegExp('\\s(\\d{1,3}(?:\\s\\d{3})+)\\s*(?=(?:' + DOL + '|' + SOM + ')(?:\\s|$))', 'gi'), (x, a) => ' ' + a.replace(/\s/g, '') + ' ');
+  t = t.replace(/(\s(?:narx\w*|цена)\s*:?\s*)(\d{1,3}(?:\s\d{3})+)(?=\s)/gi, (x, p1, a) => p1 + a.replace(/\s/g, ''));
   cut(/\s(?:batareya(?:si)?|batarey|akkumulyator|батарея|батарейка|аккумулятор)\s*:?\s*(\d{1,3})\s*%?/i, m => { const b = +m[1]; if (b >= 1 && b <= 100) r.batt = String(b); });
   if (!r.batt) cut(/\s(\d{1,3})\s*(?:%|foiz|процент\w*)/i, m => { const b = +m[1]; if (b >= 1 && b <= 100) r.batt = String(b); });
-  cut(/\s(?:narx(?:i)?|цена)\s*:?\s*\$?\s*(\d[\d\s]*\d|\d)\s*(?:dollar|\$|долл\w*)?/i, m => { r.price = m[1].replace(/\s/g, ''); });
-  if (!r.price) cut(/\s\$?\s*(\d+)\s*(?:dollar|\$|долл\w*)/i, m => { r.price = m[1]; });
-  cut(/\s(\d{1,2})\s*(?:ga|на|\/|\+|x|х)\s*(\d{1,4})\s*(?:gb|tb|гб|тб)?(?=\s)/i, m => { r.mem = memNorm(m[1] + ' ga ' + m[2]); });
-  if (!r.mem) cut(/\s(\d{2,4})\s*(?:gb|гб)(?=\s)/i, m => { r.mem = memNorm(m[1]); });
+  cut(new RegExp('\\s(?:narx(?:i)?|цена|narxi?ga)\\s*:?\\s*\\$?\\s*(\\d+)\\s*(' + DOL + '|' + SOM + ')?(?=\\s)', 'i'), m => { r.price = m[1]; if (m[2]) r.cur = new RegExp('^' + SOM, 'i').test(m[2]) ? 'SUM' : 'USD'; });
+  if (!r.price) cut(new RegExp('\\s\\$?\\s*(\\d+)\\s*(' + DOL + '|' + SOM + ')(?=\\s)', 'i'), m => { r.price = m[1]; r.cur = new RegExp('^' + SOM, 'i').test(m[2]) ? 'SUM' : 'USD'; });
+  if (r.price && !r.cur && +r.price >= 10000) r.cur = 'SUM';
+  if (r.price) r.price = fmt(Number(r.price));
+  cut(/\s(\d{1,2})\s*(?:ga|ka|ge|da|ta|g|на|\/|\+|x|х)\s*(\d{1,4})\s*(?:gb|tb|гб|тб)?(?=\s)/i, m => { if (![1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 24].includes(+m[1])) return false; r.mem = memNorm(m[1] + ' ga ' + m[2]); });
+  // "ga 2 225" kabi buzilgan: RAM eshitilmagan, faqat ROM'ni olamiz
+  if (!r.mem) cut(/\s(?:ga|ka|на)\s+(?:\d{1,2}\s+)?(\d{2,4})(?:\s*(?:gb|гб))?(?=\s)/i, m => { const b = romSnap(m[1]); if (!ROMS.includes(b)) return false; r.mem = b + 'GB'; });
+  if (!r.mem) cut(/\s(\d{2,4})\s*(?:gb|гб)(?=\s)/i, m => { r.mem = memNorm(String(romSnap(m[1]))); });
   cut(/\s(yangi|новый|новая)(?=\s)/i, () => { r.cond = 'A/U'; });
   cut(/\s(ishlatilgan|b\/u|б\/у|бу|b u)(?=\s)/i, () => { r.cond = 'B/U'; });
   r.rest = t.replace(/\s+/g, ' ').trim();
-  r.found = !!(r.batt || r.price || r.mem || r.cond);
+  r.found = !!(r.batt || r.price || r.mem || r.cond || r.cur);
   return r;
 }
 function tidyModel() {
   let ph = null;
-  { ph = parsePhrase(S.f.model || ''); if (ph.found) { if (ph.mem) S.f.mem = ph.mem; if (ph.batt) S.f.batt = ph.batt; if (ph.price) S.f.price = ph.price; if (ph.cond) S.f.cond = ph.cond; S.f.model = ph.rest; } }
+  { ph = parsePhrase(S.f.model || ''); if (ph.found) { if (ph.mem) S.f.mem = ph.mem; if (ph.batt) S.f.batt = ph.batt; if (ph.price) S.f.price = ph.price; if (ph.cur) S.f.cur = ph.cur; if (ph.cond) S.f.cond = ph.cond; S.f.model = ph.rest; } }
   let m = String(S.f.model || '').trim().replace(/\s+/g, ' ').replace(/\b([a-z])\s+(\d{1,3})\b/gi, '$1$2'); if (!m) { if (ph.found) render(); return; }
   const brands = (S.d.brands || []).slice().sort((a, b) => b.length - a.length);
   const low = m.toLowerCase();
@@ -1281,7 +1298,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-e';
+const APP_VER = '12.13-g';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
