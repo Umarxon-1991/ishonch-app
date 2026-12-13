@@ -1141,14 +1141,32 @@ function olishLines(rc) {
   const l = [], kr = rc.rate || 0, oc = rc.cur === 'USD' ? 'SUM' : 'USD';
   if (rc.client) l.push(['Kimdan', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
   rc.items.forEach((x, i) => {
-    l.push([((rc.off || 0) + i + 1) + '. ' + (x.brand + ' ' + x.model).trim(), money(x.price, rc.cur)]);
+    l.push([((rc.off || 0) + i + 1) + '. ' + (x.brand + ' ' + x.model).trim(), money(x.price, x.cur || rc.cur)]);
     const sp = [x.mem, x.batt ? x.batt + '%' : '', x.cond].filter(Boolean).join(' · ');
     l.push(['    IMEI ' + imeiPretty(x.imei), sp]);
   });
   if (rc.pages && rc.page < rc.pages) return l;
   if ((rc.nItems || rc.items.length) > 1) l.push(['Telefonlar soni', (rc.nItems || rc.items.length) + ' ta']);
+  if (rc.mixed) {
+    if (rc.sums.USD) l.push(['Dollarda olingan', money(rc.sums.USD, 'USD')]);
+    if (rc.sums.SUM) l.push(['So\'mda olingan', money(rc.sums.SUM, 'SUM')]);
+    if (rc.eqUsd) { l.push(['Jami dollarda', '≈ ' + money(rc.eqUsd, 'USD')]); l.push(['', 'har biri olingan kundagi kurs bilan', 'sub']); }
+    return l;
+  }
   if (kr) { l.push([oc === 'USD' ? 'Dollarda' : 'So\'mda', '≈ ' + money(curConv(rc.price, rc.cur, oc, kr), oc)]); l.push(['', 'kurs $1 = ' + fmt(kr) + ' so\'m', 'sub']); }
   return l;
+}
+/** Xarid cheki jami: aralash valyutada "$560 + 18 200 000 so'm" */
+const rcTotal = (rc) => rc.mixed ? [rc.sums.USD ? money(rc.sums.USD, 'USD') : '', rc.sums.SUM ? money(rc.sums.SUM, 'SUM') : ''].filter(Boolean).join(' + ') : money(rc.price, rc.cur);
+/** Olingan qatorlardan bitta umumiy Xarid cheki (valyutalar aralash bo'lsa ham) */
+function olishRc(rows, client, tel) {
+  rows = rows.slice().sort((a, b) => (a.r || 0) - (b.r || 0));
+  const cur = rows[0].cur, mixed = rows.some(o => o.cur !== cur), sums = { USD: 0, SUM: 0 };
+  let eq = 0; rows.forEach(o => { const v = Number(o.price) || 0; sums[o.cur === 'USD' ? 'USD' : 'SUM'] += v; eq += o.cur === 'USD' ? v : (o.rate ? v / o.rate : 0); });
+  sums.USD = Math.round(sums.USD * 100) / 100;
+  return { kind: 'olish', no: Math.min.apply(null, rows.map(o => o.r || 0)) - 2, t: Math.max.apply(null, rows.map(o => o.t || 0)), client: client || '', tel: tel || '', cur, rate: rows[rows.length - 1].rate, mixed, sums, eqUsd: Math.round(eq * 100) / 100,
+    price: mixed ? Math.round(eq * 100) / 100 : rows.reduce((a, o) => a + (Number(o.price) || 0), 0),
+    items: rows.map(o => ({ brand: o.brand, model: o.model, imei: o.imei, mem: o.mem, batt: o.batt, cond: o.cond, price: o.price, cur: o.cur })) };
 }
 const rcTitle = (rc) => rc.kind === 'tolov' ? 'To\'lov cheki' : rc.kind === 'olish' ? 'Xarid cheki' : rc.kind === 'harakat' ? (rc.book === 'qarz' ? 'Qarz cheki' : 'Nasiya cheki') : 'Sotuv cheki';
 SCREENS.ochek = function (p) {
@@ -1158,7 +1176,7 @@ SCREENS.ochek = function (p) {
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
   ${receiptLines(rc).map(l => l[2] === 'sub' ? `<div class="kv" style="margin-top:-6px"><span></span><span class="tiny" style="font-weight:600">${esc(l[1])}</span></div>` : `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
   <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
-  <div class="kv" style="font-size:17px"><span style="font-weight:800">To'landi</span><span style="font-weight:800">${money(rc.price, rc.cur)}</span></div>
+  <div class="kv" style="font-size:17px"><span style="font-weight:800">To'landi</span><span style="font-weight:800;text-align:right">${rcTotal(rc)}</span></div>
   ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine().replace('Sotuvchi:', 'Oluvchi:'))}</div>` : ''}
   <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div><div class="tiny" style="text-align:center;margin-top:2px;opacity:.75;font-style:italic;color:#2f9e5e">${BRAND_SLOGAN}</div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali sotuvchiga yuborish</button>` : ''}
@@ -1235,9 +1253,9 @@ function recReceipt(kind, r, t) {
   closeSheet();
   if (kind === 'sotilgan') return go('chek', { rc: receiptFrom(x), again: true });
   if (kind === 'olingan') {
-    const grp = S.d.olingan.filter(o => o.t === x.t && (o.from || '') === (x.from || '')).sort((a, b) => (a.r || 0) - (b.r || 0));
-    const first = grp[0] || x;
-    return go('ochek', { again: true, rc: { kind: 'olish', no: first.r ? first.r - 2 : 0, t: x.t, client: x.from || '', tel: x.tel || '', cur: x.cur, rate: x.rate, price: grp.reduce((a, o) => a + (Number(o.price) || 0), 0), items: grp.map(o => ({ brand: o.brand, model: o.model, imei: o.imei, mem: o.mem, batt: o.batt, cond: o.cond, price: o.price })) } });
+    // Bir kunda bir odamdan olinganlar — bitta umumiy chek
+    const grp = x.from ? S.d.olingan.filter(o => o.from === x.from && (o.tel || '') === (x.tel || '') && dk(o.t) === dk(x.t) && o.price != null) : S.d.olingan.filter(o => o.t === x.t && !o.from);
+    return go('ochek', { again: true, rc: olishRc(grp.length ? grp : [x], x.from, x.tel) });
   }
   if (kind === 'nasiya' || kind === 'qarz') return go('mchek', { rc: mvRc(kind, x), again: true });
 }
@@ -1368,7 +1386,7 @@ function receiptPng(rc) {
     const big = l[2] === 'big'; if (big) y += 8;
     x.fillStyle = big ? '#9A3F28' : '#6B655C'; x.font = (big ? '800 27px' : '500 24px') + ' Manrope, sans-serif'; x.fillText(l[0], 70, y); x.textAlign = 'right'; x.fillStyle = big ? '#9A3F28' : '#1C1A17'; x.font = (big ? '800 28px' : '700 24px') + ' Manrope, sans-serif'; x.fillText(l[1], W - 70, y); x.textAlign = 'left'; y += 52; });
   x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 20); x.lineTo(W - 70, y - 20); x.stroke(); x.setLineDash([]);
-  y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; if (last) { x.fillText(rc.kind === 'harakat' ? ((MV[rc.amal] || {}).t || rc.amal) : rc.kind === 'tolov' || rc.kind === 'olish' ? 'To\'landi' : 'Jami', 70, y); x.textAlign = 'right'; x.fillText(money(rc.price, rc.cur), W - 70, y); } else { x.font = '700 24px Manrope, sans-serif'; x.fillStyle = '#6B655C'; x.textAlign = 'center'; x.fillText('Davomi ' + (rc.page + 1) + '/' + rc.pages + '-rasmda →', W / 2, y); }
+  y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; if (last) { x.fillText(rc.kind === 'harakat' ? ((MV[rc.amal] || {}).t || rc.amal) : rc.kind === 'tolov' || rc.kind === 'olish' ? 'To\'landi' : 'Jami', 70, y); x.textAlign = 'right'; const tt = rc.kind === 'olish' ? rcTotal(rc) : money(rc.price, rc.cur); if (tt.length > 20) x.font = '800 26px Manrope, sans-serif'; x.fillText(tt, W - 70, y); } else { x.font = '700 24px Manrope, sans-serif'; x.fillStyle = '#6B655C'; x.textAlign = 'center'; x.fillText('Davomi ' + (rc.page + 1) + '/' + rc.pages + '-rasmda →', W / 2, y); }
   x.textAlign = 'center'; y += 60;
   if (wd) { x.fillStyle = '#4A6B3A'; x.font = '700 22px Manrope, sans-serif'; x.fillText(w.line, W / 2, y); y += 44; }
   if (sl) { x.fillStyle = '#1C1A17'; x.font = '600 22px Manrope, sans-serif'; x.fillText(sl, W / 2, y); y += 44; }
@@ -1618,7 +1636,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zg';
+const APP_VER = '12.13-zh';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2086,8 +2104,8 @@ SCREENS.ombor = function (p) {
   return `${header('Ombor', list.length + ' dona' + (canCost() ? ' · ' + usd(total) : ''))}
   <input class="inp" placeholder="Qidirish: IMEI (3 raqam) yoki model" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
   <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button>${noFromN ? `<button class="chip ${f.nofrom ? 'on' : ''}" style="${f.nofrom ? '' : 'color:var(--bad)'}" onclick="S.f.nofrom=!S.f.nofrom;render()">Kimdan yo'q · ${noFromN}</button>` : ''}</div>
-  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, o\'chirish' : ''})</button>`}</div>` : ''}
-  <div class="col" style="${f.selOn ? 'padding-bottom:130px' : ''}">${list.length ? list.map(o => {
+  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, chek, o\'chirish' : ''})</button>`}</div>` : ''}
+  <div class="col" style="${f.selOn ? 'padding-bottom:200px' : ''}">${list.length ? list.map(o => {
     const age = ageDays(o); const old = age >= staleDays;
     const fromLine = own ? `<div class="m">Kimdan: ${o.from ? esc(o.from) : '<span style="color:var(--bad);font-weight:700">yozilmagan</span>'}</div>` : '';
     if (f.selOn) { const on = !!f.sel[o.r]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="omborSel(${o.r})"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · ${age} kun</div>${fromLine}</div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`; }
@@ -2096,8 +2114,8 @@ SCREENS.ombor = function (p) {
   }).join('') : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
   ${f.selOn ? (() => {
     const n = omborPicked().length; const dis = n ? '' : 'disabled style="opacity:.45"';
-    const acts = [can('sotish') ? ['💵', 'Sotish', 'omborSell()'] : null, ['📤', 'Ulashish', 'omborShare()'], own ? ['👤', 'Kimdan', 'omborKimdan()'] : null, own ? ['🏷️', 'Narx', 'omborNarx()'] : null, own ? ['🗑️', 'O\'chirish', 'omborDel()'] : null].filter(Boolean);
-    return `<div class="card col" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:8px;padding:12px"><div class="h2" style="font-size:15px">${n} ta tanlandi</div><div style="display:grid;grid-template-columns:repeat(${acts.length},1fr);gap:6px">${acts.map(a => `<button class="pill" ${dis} style="flex-direction:column;gap:2px;padding:8px 2px;min-height:58px;font-size:12px;display:flex;align-items:center;justify-content:center" onclick="${a[2]}"><span style="font-size:18px">${a[0]}</span>${a[1]}</button>`).join('')}</div></div>`;
+    const acts = [can('sotish') ? ['💵', 'Sotish', 'omborSell()'] : null, ['📤', 'Ulashish', 'omborShare()'], own ? ['👤', 'Kimdan', 'omborKimdan()'] : null, own ? ['🧾', 'Chek', 'omborChek()'] : null, own ? ['🏷️', 'Narx', 'omborNarx()'] : null, own ? ['🗑️', 'O\'chirish', 'omborDel()'] : null].filter(Boolean);
+    return `<div class="card col" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:8px;padding:12px"><div class="h2" style="font-size:15px">${n} ta tanlandi</div><div style="display:grid;grid-template-columns:repeat(${acts.length > 5 ? 3 : acts.length},1fr);gap:6px">${acts.map(a => `<button class="pill" ${dis} style="flex-direction:column;gap:2px;padding:8px 2px;min-height:58px;font-size:12px;display:flex;align-items:center;justify-content:center" onclick="${a[2]}"><span style="font-size:18px">${a[0]}</span>${a[1]}</button>`).join('')}</div></div>`;
   })() : ''}
   ${!canCost() ? '<div class="tiny">Tannarx ko\'rsatilmaydi — buni ustoz ruxsat berganda ko\'rasiz.</div>' : ''}`;
 };
@@ -2135,6 +2153,14 @@ function omborShare() {
   <button class="btn ghost" onclick="copyText(uz(omborShareText(false)))">Nusxalash</button>`);
 }
 function shareText(t) { const u = 'https://t.me/share/url?url=' + encodeURIComponent(uz(t)); closeSheet(); if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u); }
+// Belgilanganlarga bitta umumiy Xarid cheki
+function omborChek() {
+  const l = omborPicked().filter(o => o.price != null); if (!l.length) return toast('Telefon belgilang', true);
+  const froms = Array.from(new Set(l.map(o => (o.from || '') + '|' + (o.tel || ''))));
+  if (froms.length > 1) toast('Har xil odamdan olingan telefonlar bor — chekda “Kimdan” yozilmaydi');
+  const one = froms.length === 1 ? l[0] : {};
+  go('ochek', { again: true, rc: olishRc(l, one.from || '', one.tel || '') });
+}
 // Narxni o'zgartirish (faqat egasi)
 function omborNarx() { const rows = omborPicked().map(o => ({ r: o.r, t: o.t })); if (!rows.length) return toast('Telefon belgilang', true); go('narxlar', { rows }); }
 const priceIn = (v, c) => v == null || v === '' ? '' : c === 'USD' ? usd(v).replace('$', '') : fmt(v);
@@ -2201,9 +2227,8 @@ async function saveKimdan() {
       o.from = c.name; o.tel = c.tel || ''; n++;
     }
     f.busy = ''; haptic('success'); toast(n + ' ta telefonga “' + c.name + '” yozildi ✅'); bgReload();
-    const cur = rows[0].cur;
-    if (rows.every(o => o.cur === cur && o.price != null)) {
-      const rc = { kind: 'olish', no: Math.min.apply(null, rows.map(o => o.r || 0)) - 2, t: Math.max.apply(null, rows.map(o => o.t || 0)), client: c.name, tel: c.tel || '', cur, rate: rows[0].rate, price: rows.reduce((a, o) => a + (Number(o.price) || 0), 0), items: rows.map(o => ({ brand: o.brand, model: o.model, imei: o.imei, mem: o.mem, batt: o.batt, cond: o.cond, price: o.price })) };
+    if (rows.every(o => o.price != null)) {
+      const rc = olishRc(rows, c.name, c.tel || '');
       S.stack = ['home', 'ombor', 'ochek']; S.params = [{}, {}, { rc, again: true }]; S.f = {}; render(); window.scrollTo(0, 0); return;
     }
     S.stack = ['home', 'ombor']; S.params = [{}, {}]; S.f = {}; render();
