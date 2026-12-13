@@ -738,14 +738,30 @@ SCREENS.jurnal = function () {
   if (!f.log) { call('changeLog', {}, true).then(l => { if (cur() === 'jurnal') { S.f.log = l; render(); } }).catch(e => toast(e.error, true)); return `${header('O\'zgarishlar tarixi')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
   const act = { edit: ['Tahrirlandi', 'b-nas'], del: ['O\'chirildi', 'b-exp'], restore: ['Tiklandi', 'b-sale'] };
   const val = (v) => v && typeof v === 'object' && v.$d !== undefined ? dmy(v.$d) : (typeof v === 'number' && v > 999 ? fmt(v) : String(v === '' ? '—' : v));
+  const grp = {}; // birga o'chirilganlar (bir daqiqa ichida, ketma-ket)
+  for (let i = 0; i < f.log.length;) {
+    let j = i; const a = f.log[i];
+    if (a.act === 'del' && !a.restored) { while (j + 1 < f.log.length) { const b = f.log[j + 1]; if (b.act === 'del' && !b.restored && b.kind === a.kind && b.by === a.by && Math.abs(f.log[j].ts - b.ts) < 60000) j++; else break; } }
+    if (j > i) grp[i] = f.log.slice(i, j + 1).map(x => x.id);
+    i = j + 1;
+  }
+  f.grp = grp;
   return `${header('O\'zgarishlar tarixi', 'Tahrir va o\'chirishlar · oxirgi 200 ta')}
-  <div class="col">${f.log.length ? f.log.map(e => {
+  <div class="col">${f.log.length ? f.log.map((e, idx) => {
+    const gh = grp[idx] ? `<div class="card row between" style="gap:8px;background:#FBF1E6"><div class="h2" style="font-size:14px">${grp[idx].length} ta ${REC_NAME[e.kind] || 'yozuv'} birga o'chirilgan</div><button class="pill" style="flex:0 0 auto" onclick="recRestoreAll(${idx})">Hammasini tiklash</button></div>` : '';
     const ch = e.act === 'edit' && e.before ? Object.keys(e.after).map(c => e.kind === 'mijoz' && c === '3' ? (telPretty(String(e.before[c])) || '—') + ' → ' + (telPretty(String(e.after[c])) || '—') : val(e.before[c]) + ' → ' + val(e.after[c])).join('; ') : '';
-    return `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
+    return gh + `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
       ${e.act === 'del' ? (e.restored ? '<span class="badge b-gray">Tiklangan</span>' : `<button class="pill" onclick="recRestore('${esc(e.id)}')">Tiklash</button>`) : ''}</div>`;
   }).join('') : '<div class="empty">Hali o\'zgarish yo\'q</div>'}</div>
   <div class="tiny">O'chirilgan yozuv tiklansa, o'z sanasi va kursi bilan qaytadi. Nasiyaga sotuv tiklansa, uning qarzi ham qaytadi.</div>`;
 };
+async function recRestoreAll(idx) {
+  const ids = ((S.f.grp || {})[idx] || []).slice().reverse(); if (!ids.length) return;
+  let n = 0; const errs = [];
+  for (const id of ids) { toast('Tiklanyapti… ' + (n + errs.length + 1) + '/' + ids.length); try { await call('restoreRecord', { id }, true); n++; } catch (e) { errs.push(e.error); } }
+  toast(n + ' ta tiklandi ✅' + (errs.length ? ' · ' + errs.length + ' tasi tiklanmadi: ' + errs[0] : ''), !!errs.length);
+  S.f.log = null; render(); afterRecChange();
+}
 async function recRestore(id) {
   try {
     await call('restoreRecord', { id });
@@ -981,12 +997,28 @@ function searchClients() {
   S.f.cres = list;
   el.innerHTML = list.length ? list.map((c, i) => `<button class="item" onclick="S.f.client=S.f.cres[${i}];render()"><div class="logo" style="width:34px;height:34px;border-radius:11px;font-size:12px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${esc(telPretty(c.tel))}</div></div></button>`).join('') : '<div class="hint">Topilmadi. “+ Yangi” bilan qo\'shing.</div>';
 }
-function addNewClient(canSkip) {
+// O'xshash ismli mijozlar (Anvar / Anvarjon / anvar aka) — ikki marta saqlanmasin
+const nameKey = (n) => String(n || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\s+(aka|opa|uka|xola|amaki)$/, '').trim().split(/\s+/)[0].replace(/(jon|bek|xon|boy)$/, '');
+function similarClients(name, tel) {
+  const k = nameKey(name); if (k.length < 3) return [];
+  return S.d.clients.filter(c => c.tel !== tel && (() => { const ck = nameKey(c.name); return ck.length >= 3 && (ck === k || ck.indexOf(k) === 0 || k.indexOf(ck) === 0); })()).slice(0, 6);
+}
+function pickSimilar(i) { const c = (S.f._sim || [])[i]; if (!c) return; closeSheet(); S.f.client = c; S.f.newClient = false; S.f._sim = null; toast('Tanlandi: ' + c.name); render(); }
+function addNewClient(canSkip, force) {
   const name = $('cn').value.trim(); let tel = digits($('ct').value);
   if (tel.length === 12 && tel.indexOf('998') === 0) tel = tel.slice(3);
   if (!name) return toast('Ismni yozing', true);
   if (tel && tel.length !== 9) return toast('Telefon raqami to\'liq emas: +998 dan keyin 9 ta raqam (90 123 45 67)', true);
   const same = tel && S.d.clients.find(c => c.tel === tel);
+  if (!same && !force) {
+    const sim = similarClients(name, tel);
+    if (sim.length) {
+      S.f._sim = sim;
+      return openSheet(`<div class="h2">“${esc(name)}” ga o'xshash mijoz bor</div><div class="tiny">Shu odam emasmi? Bir odamni ikki marta saqlasangiz, qarzlari ikkiga bo'linib ketadi.</div>
+      <div class="col">${sim.map((c, i) => `<button class="item" onclick="pickSimilar(${i})"><div class="logo" style="width:34px;height:34px;border-radius:11px;font-size:12px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : 'raqamsiz'}</div></div><span class="pill">Shu</span></button>`).join('')}</div>
+      <button class="btn ghost" onclick="closeSheet();addNewClient(${canSkip ? 'true' : 'false'},true)">Yo'q, yangi mijoz qo'shish</button>`);
+    }
+  }
   S.f.client = same || { name, tel, noSave: !!canSkip && S.f.saveClient === false };
   if (same) toast('Bu raqam ro\'yxatda bor: ' + same.name);
   S.f.newClient = false; render();
@@ -1549,7 +1581,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-ze';
+const APP_VER = '12.13-zf';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2094,7 +2126,7 @@ function omborDel() {
   const l = omborPicked(); if (!l.length) return toast('Telefon belgilang', true);
   openSheet(`<div class="h2">${l.length} ta telefonni o'chirasizmi?</div>
   <div class="tiny">${l.slice(0, 8).map(o => esc(o.brand + ' ' + o.model + ' · IMEI …' + o.imei.slice(-4))).join('<br>')}${l.length > 8 ? '<br>… va yana ' + (l.length - 8) + ' ta' : ''}</div>
-  <div class="tiny">Xato o'chirilsa, Sozlamalar → O'zgarishlar tarixidan tiklash mumkin.</div>
+  <div class="tiny">Xato o'chirilsa, Sozlamalar → O'zgarishlar tarixida “Hammasini tiklash” bilan birdaniga qaytariladi.</div>
   <button class="btn" style="background:var(--bad);color:#fff" onclick="omborDelGo()">Ha, ${l.length} tasini o'chirish</button><button class="btn ghost" onclick="closeSheet()">Bekor</button>`);
 }
 async function omborDelGo() {
