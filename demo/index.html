@@ -113,7 +113,7 @@ const ROOT_URL = new URL(/\/demo\/[^/]*$/.test(location.pathname) ? '../' : './'
 if (NS) {
   document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('div');
-    b.textContent = 'DEMO'; b.id = 'demoTag';
+    b.textContent = 'DEMO · har kecha tiklanadi'; b.id = 'demoTag';
     b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9999;background:#ff9500;color:#fff;font:700 11px/1 system-ui;padding:4px 8px;border-radius:8px;letter-spacing:1px;pointer-events:none;opacity:.9';
     document.body.appendChild(b);
   });
@@ -1342,7 +1342,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-q';
+const APP_VER = '12.13-r';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2122,9 +2122,10 @@ SCREENS.sozlamalar = function () {
   </div>
   <div class="sect">XODIMLAR</div>
   <div class="card" style="padding:2px 14px">
+${S.d.me.demo ? '<div class="tiny" style="padding:8px 4px">Demo rejimi: egalar, shogirdlar va PIN bo\'limlari yopiq. Ma\'lumotlar har kecha namunaga qaytadi.</div>' : `
     <button class="setrow" onclick="go('shogirdlar')"><div class="grow">Shogirdlar va ruxsatlar</div><b>${S.d.staffCount} ta</b>${ICON.chev}</button>
     <button class="setrow" onclick="ownersSheet()"><div class="grow">Do'kon egalari</div>${ICON.chev}</button>
-    <button class="setrow" onclick="pinSheet()"><div class="grow">Mening PIN kodim</div><b>${S.d.hasPin ? 'O\'rnatilgan' : 'Yo\'q'}</b>${ICON.chev}</button>
+    <button class="setrow" onclick="pinSheet()"><div class="grow">Mening PIN kodim</div><b>${S.d.hasPin ? 'O\'rnatilgan' : 'Yo\'q'}</b>${ICON.chev}</button>`}
   </div>
   <div class="sect">MA'LUMOTLAR</div>
   <div class="card" style="padding:2px 14px">
