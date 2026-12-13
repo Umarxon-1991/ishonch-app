@@ -186,30 +186,53 @@ function voiceShow(fin, intr) {
   box.style.display = 'block';
   box.innerHTML = (fin || intr) ? `${esc(fin)}<span style="color:#6b665c">${fin && intr ? ' ' : ''}${esc(intr)}</span>` : '<span style="color:#9a958c">Gapiring… masalan: Samsung Galaxy A56 8 ga 256 batareya 95 narxi 300 dollar</span>';
 }
-function voiceToggle() {
-  if (VOICE) { try { VOICE.r.stop(); } catch (e) {} return; }
+function voiceReset(msg) {
+  const btn = $('voiceBtn'); if (btn) { btn.textContent = '🎤 Gapirib to\'ldirish'; btn.style.background = ''; btn.style.color = ''; }
+  const box = $('voiceLive'); if (box) { if (msg) { box.style.display = 'block'; box.innerHTML = `<span style="color:#9A3F28">${esc(msg)}</span>`; } else box.style.display = 'none'; }
+}
+const VOICE_ERR = { 'not-allowed': 'Mikrofonga ruxsat berilmagan', 'service-not-allowed': 'Telefon ovoz tanish xizmatiga ruxsat bermadi', 'network': 'Internet orqali ovoz tanish ishlamadi', 'audio-capture': 'Mikrofon topilmadi yoki band', 'language-not-supported': 'O\'zbek tili qo\'llanmadi' };
+let MIC_OK = false;
+async function voiceToggle() {
+  if (VOICE) { VOICE.user = true; try { VOICE.r.stop(); } catch (e) {} return; }
   if (!SR) { toast('Bu telefonda ilova ichida ovoz ishlamaydi. Model maydonini bosib, klaviaturadagi 🎤 bilan ayting.'); const m = $('model'); if (m) m.focus(); return; }
-  let r; try { r = new SR(); } catch (e) { toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); return; }
-  r.lang = 'uz-UZ'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
-  VOICE = { r, fin: '', alts: [], intr: '' };
+  // Avval mikrofon ruxsatini so'raymiz (Telegram ichida aks holda darhol yopiladi)
+  if (!MIC_OK && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach(t => t.stop()); MIC_OK = true; }
+    catch (e) { voiceReset('Mikrofonga ruxsat yo\'q (' + (e.name || e) + '). Telegram sozlamalaridan mikrofonga ruxsat bering yoki klaviaturadagi 🎤 bilan Model maydoniga ayting.'); return; }
+  }
+  VOICE = { base: '', fin: '', intr: '', alts: [], t0: Date.now(), lang: 'uz-UZ', tries: 0 };
   const btn = $('voiceBtn'); if (btn) { btn.textContent = '⏹ Tugatish (gapirib bo\'lgach)'; btn.style.background = '#9A3F28'; btn.style.color = '#fff'; }
   voiceShow('', '');
+  voiceRun();
+}
+function voiceRun() {
+  const v = VOICE; if (!v) return;
+  let r; try { r = new SR(); } catch (e) { VOICE = null; voiceReset('Ovoz tanish ishga tushmadi. Klaviaturadagi 🎤 dan foydalaning.'); return; }
+  v.r = r; v.err = ''; v.tries++;
+  r.lang = v.lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
   r.onresult = (e) => {
     let fin = '', intr = '', alts = [];
     for (let i = 0; i < e.results.length; i++) { const res = e.results[i]; const t = String(res[0].transcript || '').trim(); if (res.isFinal) { fin += (fin ? ' ' : '') + t; if (e.results.length === 1) alts = Array.from(res).map(a => String(a.transcript || '').trim()).filter(Boolean); } else intr += (intr ? ' ' : '') + t; }
-    VOICE.fin = fin; VOICE.intr = intr; if (alts.length) VOICE.alts = alts;
-    voiceShow(fin, intr);
+    v.fin = fin; v.intr = intr; if (alts.length) v.alts = alts;
+    voiceShow((v.base + ' ' + fin).trim(), intr);
   };
-  r.onerror = (e) => { if (VOICE) VOICE.err = e.error; };
+  r.onerror = (e) => { v.err = e.error || 'xato'; };
   r.onend = () => {
-    const v = VOICE; VOICE = null; if (!v) return;
-    let t = (v.fin || v.intr || '').trim();
-    if (v.alts.length > 1) t = micPick(v.alts, 'model', '') || t;
-    if (!t) { const btn = $('voiceBtn'); if (btn) { btn.textContent = '🎤 Gapirib to\'ldirish'; btn.style.background = ''; btn.style.color = ''; } const box = $('voiceLive'); if (box) box.style.display = 'none'; toast(v.err === 'not-allowed' ? 'Mikrofonga ruxsat yo\'q. Klaviaturadagi 🎤 tugmasidan foydalaning.' : 'Ovoz eshitilmadi. Qaytadan bosing.', true); return; }
+    if (VOICE !== v) return;
+    const got = (v.fin || v.intr || '').trim();
+    if (got) { v.segs = (v.segs || 0) + 1; v.base = (v.base + ' ' + got).trim(); v.best = v.segs === 1 && v.alts.length > 1 ? micPick(v.alts, 'model', '') : ''; }
+    v.fin = ''; v.intr = '';
+    if (v.err === 'language-not-supported' && v.lang === 'uz-UZ') { v.lang = 'ru-RU'; return voiceRun(); }
+    const fatal = VOICE_ERR[v.err] && v.err !== 'language-not-supported' ? VOICE_ERR[v.err] : '';
+    // Hech narsa eshitilmasa yoki gap tugamagan bo'lsa — o'zimiz qayta tinglaymiz (60 soniyagacha), tugmani bosguncha
+    if (!v.user && !fatal && (got || !v.base) && Date.now() - v.t0 < 60000 && v.tries < 30) { voiceShow(v.base, ''); return setTimeout(voiceRun, 150); }
+    VOICE = null;
+    let t = v.base; if (v.segs === 1 && v.best) t = v.best;
+    if (!t) { voiceReset(fatal ? fatal + ' (' + v.err + '). Model maydonini bosib, klaviaturadagi 🎤 bilan ayting.' : (v.user ? '' : 'Ovoz eshitilmadi. Qaytadan bosing.')); return; }
     S.f.model = t; S.f.tacAuto = false; tidyModel(); render();
     toast('Yozildi: ' + t);
   };
-  try { r.start(); } catch (e) { VOICE = null; toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); }
+  try { r.start(); } catch (e) { VOICE = null; voiceReset('Ovoz tanish ishga tushmadi (' + (e.message || e) + ').'); }
 }
 const uzs = (n) => fmt(n) + ' so\'m';
 const money = (n, cur) => cur === 'USD' ? usd(n) : uzs(n);
@@ -1246,7 +1269,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-a';
+const APP_VER = '12.13-b';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
