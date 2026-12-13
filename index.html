@@ -31,8 +31,9 @@ a{color:var(--gold-d)}
 .ratecard{background:#fff;border:2px solid var(--gold);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink)}
 .pill{font-size:13px;font-weight:800;padding:10px 12px;border-radius:12px;background:var(--ink);color:var(--cream);border:0;white-space:nowrap}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.act{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;color:var(--ink);display:flex;flex-direction:column;gap:6px;text-align:left}
-.act b{font-size:15px;font-weight:800}.act span{font-size:12px;color:var(--mut)}
+.act{background:#fff;border:1px solid var(--line);border-radius:16px;padding:11px 12px;color:var(--ink);display:flex;flex-direction:column;gap:3px;text-align:left}
+.act .hd{display:flex;align-items:center;gap:7px}.act .hd svg{width:21px;height:21px;flex:none}
+.act b{font-size:15px;font-weight:800}.act span{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .act[disabled]{opacity:.45}
 .banner{background:var(--warn-bg);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left;color:var(--ink)}
 .badge{font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;white-space:nowrap}
@@ -519,8 +520,9 @@ function rateBlock() {
 
 function actionTiles() {
   const ok = hasRateToday() || isOwner(); // egasi o'tgan kun uchun ham kiritishi mumkin
-  const t = (scr, icon, title, sub, perm) => can(perm) ? `<button class="act" ${hasRateToday() ? '' : (isOwner() ? '' : 'disabled')} onclick="startForm('${scr}')">${icon}<b>${title}</b><span>${sub}</span></button>` : '';
-  return `<div class="grid2">${t('sotdim', ICON.up, 'Sotdim', 'Ombordan tanlash', 'sotish')}${t('oldim', ICON.down, 'Oldim', 'Omborga qo\'shish', 'olish')}${t('nasiyaForm', ICON.card, 'Nasiya', 'Berdi / oldi', 'nasiya')}${t('xarajat', ICON.doc, 'Xarajat', 'Ijara, boshqa', 'xarajat')}</div>`;
+  const t = (scr, icon, title, sub, perm) => can(perm) ? `<button class="act" ${hasRateToday() ? '' : (isOwner() ? '' : 'disabled')} onclick="startForm('${scr}')"><div class="hd">${icon}<b>${title}</b></div><span>${sub}</span></button>` : '';
+  const own = isOwner();
+  return `<div class="grid2">${t('oldim', ICON.down, 'Oldim', 'Omborga qo\'shish', 'olish')}${t('sotdim', ICON.up, 'Sotdim', 'Ombordan tanlash', 'sotish')}${t('nasiyaForm', ICON.card, 'Nasiya', 'Berdi / oldi', 'nasiya')}${t('xarajat', ICON.doc, 'Xarajat', 'Ijara, boshqa', 'xarajat')}${own ? t('qarzForm', ICON.nav.qarz('#8A6212'), 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}${own ? `<button class="act" onclick="tab('hisobot')"><div class="hd">${ICON.nav.hisobot('#8A6212')}<b>Hisobot</b></div><span>Foyda, sotuvlar</span></button>` : ''}</div>`;
 }
 function startForm(scr, params) {
   if (!hasRateToday()) {
@@ -1304,7 +1306,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-i';
+const APP_VER = '12.13-k';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
