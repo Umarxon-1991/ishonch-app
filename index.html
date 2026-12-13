@@ -178,6 +178,39 @@ function micFill(id, after) {
     r.start();
   } catch (e) { toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); el.focus(); }
 }
+// Bitta mikrofon: gapirilayotgan so'zlar shu zahoti ko'rinadi, tugagach brend/model/xotira/batareya/narx/holat ajratiladi
+let VOICE = null;
+function voiceBtnHtml() { return `<button type="button" id="voiceBtn" class="btn ghost" onclick="voiceToggle()">🎤 Gapirib to'ldirish</button><div id="voiceLive" class="card" style="display:none;padding:12px 14px;font-size:17px;line-height:1.4;min-height:48px"></div>`; }
+function voiceShow(fin, intr) {
+  const box = $('voiceLive'); if (!box) return;
+  box.style.display = 'block';
+  box.innerHTML = (fin || intr) ? `${esc(fin)}<span style="color:#6b665c">${fin && intr ? ' ' : ''}${esc(intr)}</span>` : '<span style="color:#9a958c">Gapiring… masalan: Samsung Galaxy A56 8 ga 256 batareya 95 narxi 300 dollar</span>';
+}
+function voiceToggle() {
+  if (VOICE) { try { VOICE.r.stop(); } catch (e) {} return; }
+  if (!SR) { toast('Bu telefonda ilova ichida ovoz ishlamaydi. Model maydonini bosib, klaviaturadagi 🎤 bilan ayting.'); const m = $('model'); if (m) m.focus(); return; }
+  let r; try { r = new SR(); } catch (e) { toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); return; }
+  r.lang = 'uz-UZ'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
+  VOICE = { r, fin: '', alts: [], intr: '' };
+  const btn = $('voiceBtn'); if (btn) { btn.textContent = '⏹ Tugatish (gapirib bo\'lgach)'; btn.style.background = '#9A3F28'; btn.style.color = '#fff'; }
+  voiceShow('', '');
+  r.onresult = (e) => {
+    let fin = '', intr = '', alts = [];
+    for (let i = 0; i < e.results.length; i++) { const res = e.results[i]; const t = String(res[0].transcript || '').trim(); if (res.isFinal) { fin += (fin ? ' ' : '') + t; if (e.results.length === 1) alts = Array.from(res).map(a => String(a.transcript || '').trim()).filter(Boolean); } else intr += (intr ? ' ' : '') + t; }
+    VOICE.fin = fin; VOICE.intr = intr; if (alts.length) VOICE.alts = alts;
+    voiceShow(fin, intr);
+  };
+  r.onerror = (e) => { if (VOICE) VOICE.err = e.error; };
+  r.onend = () => {
+    const v = VOICE; VOICE = null; if (!v) return;
+    let t = (v.fin || v.intr || '').trim();
+    if (v.alts.length > 1) t = micPick(v.alts, 'model', '') || t;
+    if (!t) { const btn = $('voiceBtn'); if (btn) { btn.textContent = '🎤 Gapirib to\'ldirish'; btn.style.background = ''; btn.style.color = ''; } const box = $('voiceLive'); if (box) box.style.display = 'none'; toast(v.err === 'not-allowed' ? 'Mikrofonga ruxsat yo\'q. Klaviaturadagi 🎤 tugmasidan foydalaning.' : 'Ovoz eshitilmadi. Qaytadan bosing.', true); return; }
+    S.f.model = t; S.f.tacAuto = false; tidyModel(); render();
+    toast('Yozildi: ' + t);
+  };
+  try { r.start(); } catch (e) { VOICE = null; toast('Klaviaturadagi 🎤 tugmasidan foydalaning.'); }
+}
 const uzs = (n) => fmt(n) + ' so\'m';
 const money = (n, cur) => cur === 'USD' ? usd(n) : uzs(n);
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -1108,12 +1141,13 @@ SCREENS.oldim = function () {
   <button class="btn gold" onclick="openScanner(false)">📷 IMEI'ni skanerlash</button>
   <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
   <div id="imeiInfo"></div>
+  ${voiceBtnHtml()}
   <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
-  <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" style="padding-right:44px" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Yoki 🎤: Samsung A56 8 ga 256 batareya 95" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)">${micBtn('model')}</div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
+  <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan: Galaxy A56" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)"></div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
   <div class="row" style="gap:10px;align-items:flex-start">
-    <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" style="padding-right:44px" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value;clearTimeout(window._mn);const el=this;window._mn=setTimeout(()=>{const n=memNorm(el.value);if(n.indexOf('/')>0&&n!==el.value){el.value=n;S.f.mem=n;}},1200)" onblur="this.value=memNorm(this.value);S.f.mem=this.value">${micBtn('mem', 'mem')}</div></label>
+    <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value;clearTimeout(window._mn);const el=this;window._mn=setTimeout(()=>{const n=memNorm(el.value);if(n.indexOf('/')>0&&n!==el.value){el.value=n;S.f.mem=n;}},1200)" onblur="this.value=memNorm(this.value);S.f.mem=this.value"></div></label>
     <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="%" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
   </div>
   <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
@@ -1212,7 +1246,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.12-e';
+const APP_VER = '12.13-a';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
