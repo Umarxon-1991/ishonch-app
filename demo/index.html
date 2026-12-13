@@ -535,7 +535,7 @@ function actionTiles() {
   const ok = hasRateToday() || isOwner(); // egasi o'tgan kun uchun ham kiritishi mumkin
   const t = (scr, icon, title, sub, perm) => can(perm) ? `<button class="act" ${hasRateToday() ? '' : (isOwner() ? '' : 'disabled')} onclick="startForm('${scr}')"><div class="hd">${icon}<b>${title}</b></div><span>${sub}</span></button>` : '';
   const own = isOwner();
-  return `<div class="grid2">${t('oldim', ICON.down, 'Oldim', 'Omborga qo\'shish', 'olish')}${t('sotdim', ICON.up, 'Sotdim', 'Ombordan tanlash', 'sotish')}${t('nasiyaForm', ICON.card, 'Nasiya', 'Berdi / oldi', 'nasiya')}${t('xarajat', ICON.doc, 'Xarajat', 'Ijara, boshqa', 'xarajat')}${own ? t('qarzForm', ICON.nav.qarz('#8A6212'), 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}${own ? `<button class="act" onclick="tab('hisobot')"><div class="hd">${ICON.nav.hisobot('#8A6212')}<b>Hisobot</b></div><span>Foyda, sotuvlar</span></button>` : ''}</div>`;
+  return `<div class="grid2">${t('oldim', ICON.down, 'Oldim', 'Omborga qo\'shish', 'olish')}${t('sotdim', ICON.up, 'Sotdim', 'Ombordan tanlash', 'sotish')}${t('nasiyaForm', ICON.card, 'Nasiya', 'Berdi / oldi', 'nasiya')}${t('xarajat', ICON.doc, 'Xarajat', 'Ijara, boshqa', 'xarajat')}${own ? t('qarzForm', ICON.nav.qarz('#8A6212'), 'Qarzlarim', 'Qarz oldim / qaytardim', 'kurs') : ''}${own ? `<button class="act" onclick="go('mijozlar')"><div class="hd"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#8A6212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.2c2.9.3 5 2.4 5 5.8"/></svg><b>Mijozlar</b></div><span>Ro'yxat, qo'shish</span></button>` : ''}</div>`;
 }
 function startForm(scr, params) {
   if (!hasRateToday()) {
@@ -1319,7 +1319,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-k';
+const APP_VER = '12.13-l';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
