@@ -1548,7 +1548,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zc';
+const APP_VER = '12.13-zd';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2008,19 +2008,75 @@ SCREENS.ombor = function (p) {
   const brands = Array.from(new Set(all.map(o => o.brand))).filter(Boolean);
   const staleN = all.filter(o => ageDays(o) >= staleDays).length;
   const q = String(f.q || '').toLowerCase().trim(); const d = digits(q);
-  const list = all.filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) &&
+  const own = isOwner(); if (!own) f.selOn = false; f.sel = f.sel || {};
+  const noFromN = own ? all.filter(o => !o.from).length : 0; if (!noFromN) f.nofrom = false;
+  const list = all.filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) && (!f.nofrom || !o.from) &&
     (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0));
   const total = list.reduce((x, o) => x + (o.costUsd || 0), 0);
   return `${header('Ombor', list.length + ' dona' + (canCost() ? ' · ' + usd(total) : ''))}
   <input class="inp" placeholder="Qidirish: IMEI (3 raqam) yoki model" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
-  <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button></div>
-  <div class="col">${list.length ? list.map(o => {
+  <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button>${noFromN ? `<button class="chip ${f.nofrom ? 'on' : ''}" style="${f.nofrom ? '' : 'color:var(--bad)'}" onclick="S.f.nofrom=!S.f.nofrom;render()">Kimdan yo'q · ${noFromN}</button>` : ''}</div>
+  ${own && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1" onclick="S.f.selOn=true;render()">☑ Belgilab, kimdan olinganini yozish</button>`}</div>` : ''}
+  <div class="col" style="${f.selOn ? 'padding-bottom:90px' : ''}">${list.length ? list.map(o => {
     const age = ageDays(o); const old = age >= staleDays;
-    return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div></button>
+    const fromLine = own ? `<div class="m">Kimdan: ${o.from ? esc(o.from) : '<span style="color:var(--bad);font-weight:700">yozilmagan</span>'}</div>` : '';
+    if (f.selOn) { const on = !!f.sel[o.r]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="omborSel(${o.r})"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · ${age} kun</div>${fromLine}</div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`; }
+    return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
     <div class="col" style="gap:6px;align-items:flex-end">${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}${can('sotish') ? `<button class="badge b-sale" style="border:0;padding:6px 10px" onclick="startForm('sotdim',{imei:'${esc(o.imei)}'})">Sotish</button>` : ''}</div></div>`;
   }).join('') : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
+  ${f.selOn ? (() => { const n = Object.keys(f.sel).filter(k => f.sel[k]).length; return `<div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${n} ta tanlandi</div><button class="btn sm" style="flex:0 1 auto;width:auto;padding:0 18px" ${n ? '' : 'disabled'} onclick="omborKimdan()">Kimdan olingan →</button></div>`; })() : ''}
   ${!canCost() ? '<div class="tiny">Tannarx ko\'rsatilmaydi — buni ustoz ruxsat berganda ko\'rasiz.</div>' : ''}`;
 };
+
+function omborSel(r) { const f = S.f; f.sel[r] = !f.sel[r]; haptic('light'); render(); }
+function omborSelAll() {
+  const f = S.f; const staleDays = Number(S.d.settings.staleDays) || 30; const q = String(f.q || '').toLowerCase().trim(); const d = digits(q);
+  const list = stock().filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) && (!f.nofrom || !o.from) && (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0));
+  const all = list.every(o => f.sel[o.r]); list.forEach(o => { f.sel[o.r] = !all; }); render();
+}
+function omborKimdan() {
+  const f = S.f; const rows = stock().filter(o => f.sel[o.r] && o.r).map(o => ({ r: o.r, t: o.t }));
+  if (!rows.length) return toast('Telefon belgilang', true);
+  go('kimdan', { rows });
+}
+// Bir nechta telefonga "Kimdan olingan"ni birdaniga yozish (faqat egasi)
+const kimdanRows = (p) => (p.rows || []).map(k => S.d.olingan.find(o => o.r === k.r && o.t === k.t)).filter(Boolean);
+SCREENS.kimdan = function (p) {
+  const f = S.f; const rows = kimdanRows(p);
+  return `${header('Kimdan olingan', rows.length + ' ta telefon')}
+  <div class="card col" style="gap:8px">${rows.map(o => `<div class="row between" style="gap:8px"><div style="min-width:0"><div class="h2" style="font-size:14px">${esc(o.brand + ' ' + o.model)}</div><div class="tiny">IMEI …${esc(o.imei.slice(-5))}${o.from ? ' · hozir: ' + esc(o.from) : ''}</div></div>${o.price != null ? `<div class="h2" style="font-size:14px">${money(o.price, o.cur)}</div>` : ''}</div>`).join('')}</div>
+  <div class="col"><div class="tiny" style="font-weight:700">Shu telefonlarning hammasi kimdan olindi?</div>${clientPicker(false)}</div>
+  <button class="btn" ${f.busy ? 'disabled' : ''} onclick="saveKimdan()">${f.busy ? esc(f.busy) : 'Saqlash · ' + rows.length + ' ta telefon'}</button>
+  <div class="tiny">Boshqa telefonlar boshqa odamdan olingan bo'lsa, ularni keyin alohida belgilab, shu yerda yozasiz.</div>`;
+};
+async function saveKimdan() {
+  const f = S.f; if (f.busy) return;
+  if (!f.client) return toast('Kimdan olinganini tanlang', true);
+  const rows = kimdanRows(par()); if (!rows.length) return toast('Telefon tanlanmagan', true);
+  let c = f.client;
+  try {
+    if (!c.id) {
+      f.busy = 'Mijoz qo\'shilyapti…'; render();
+      const nc = await call('addClient', { name: c.name, tel: c.tel || '' }, true);
+      if (nc && nc.id) { c = { id: nc.id, name: nc.name, tel: nc.tel || '' }; if (!S.d.clients.some(x => x.id === nc.id)) S.d.clients.push(c); }
+    }
+    let n = 0;
+    for (const o of rows) {
+      f.busy = 'Saqlanyapti… ' + (n + 1) + '/' + rows.length; render();
+      await call('editRecord', { kind: 'olingan', r: o.r, t: o.t, data: { from: c.name, tel: c.tel || '' } }, true);
+      o.from = c.name; o.tel = c.tel || ''; n++;
+    }
+    f.busy = ''; haptic('success'); toast(n + ' ta telefonga “' + c.name + '” yozildi ✅'); bgReload();
+    const cur = rows[0].cur;
+    if (rows.every(o => o.cur === cur && o.price != null)) {
+      const rc = { kind: 'olish', no: Math.min.apply(null, rows.map(o => o.r || 0)) - 2, t: Math.max.apply(null, rows.map(o => o.t || 0)), client: c.name, tel: c.tel || '', cur, rate: rows[0].rate, price: rows.reduce((a, o) => a + (Number(o.price) || 0), 0), items: rows.map(o => ({ brand: o.brand, model: o.model, imei: o.imei, mem: o.mem, batt: o.batt, cond: o.cond, price: o.price })) };
+      S.stack = ['home', 'ombor', 'ochek']; S.params = [{}, {}, { rc, again: true }]; S.f = {}; render(); window.scrollTo(0, 0); return;
+    }
+    S.stack = ['home', 'ombor']; S.params = [{}, {}]; S.f = {}; render();
+  } catch (e) {
+    f.busy = ''; render(); toast((e && e.error) || 'Xatolik', true); bgReload();
+  }
+}
 
 // ── Tarix (IMEI bo'yicha) ──
 SCREENS.tarix = function (p) {
