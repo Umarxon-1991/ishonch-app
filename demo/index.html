@@ -1062,10 +1062,47 @@ function openReceipt(i) {
   par().imei = S.f.imei;
   go('chek', { rc: receiptFrom(s), again: true });
 }
+/** To'lov cheki qatorlari */
+function tolovLines(rc) {
+  const l = [], kr = rc.kurs || 0, oc = (c) => c === 'USD' ? 'SUM' : 'USD';
+  const eq = (v, c) => kr ? '≈ ' + money(curConv(Math.abs(v), c, oc(c), kr), oc(c)) : '';
+  if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
+  l.push(['Oldingi qarzi', money(Math.abs(rc.prev), rc.base)]); if (kr) l.push(['', eq(rc.prev, rc.base), 'sub']);
+  l.push(['To\'landi', money(rc.price, rc.cur)]); if (kr) l.push(['', eq(rc.price, rc.cur), 'sub']);
+  if (rc.rest > 0) { l.push(['QOLGAN QARZI', money(rc.rest, rc.base), 'big']); if (kr) l.push(['', eq(rc.rest, rc.base), 'sub']); if (rc.due) l.push(['Keyingi to\'lov muddati', dmy(rc.due)]); }
+  else if (rc.rest < 0) l.push(['Ortiqcha to\'landi', money(-rc.rest, rc.base), 'big']);
+  else l.push(['Qarz', 'to\'liq yopildi ✅', 'big']);
+  if (kr) l.push(['', 'kurs $1 = ' + fmt(kr) + ' so\'m', 'sub']);
+  return l;
+}
+SCREENS.tchek = function (p) {
+  const rc = p.rc; const st = S.d.settings;
+  return `<div class="center" style="min-height:0;gap:6px;padding-top:10px"><div class="logo" style="width:56px;height:56px;background:var(--ok-bg);color:var(--ok);font-size:26px">✓</div><div class="h1">To'lov qabul qilindi</div><div class="sub">Jadvalga yozildi · ${hm(rc.t)}</div></div>
+  <div class="receipt"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(st.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">To'lov cheki № ${String(rc.no).padStart(4, '0')} · ${dmy(rc.t)}</div>
+  <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
+  ${receiptLines(rc).map(l => l[2] === 'big' ? `<div class="kv" style="font-size:17px;color:#9A3F28"><span style="font-weight:800;color:#9A3F28">${esc(l[0])}</span><span style="font-weight:800;color:#9A3F28">${esc(l[1])}</span></div>` : l[2] === 'sub' ? `<div class="kv" style="margin-top:-6px"><span></span><span class="tiny" style="font-weight:600">${esc(l[1])}</span></div>` : `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
+  ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
+  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
+  ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
+  ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Mijozni botga ulash (QR / havola)</button>` : ''}
+  <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o'zimga)</button>
+  <button class="btn" onclick="tab('home')">Tayyor</button>`;
+};
+/** To'lovdan oldin chek ma'lumotini tayyorlash */
+function tolovRc(f, sum) {
+  const kurs = formCtx().rate, c = f.client || {};
+  const d = clientDebt({ cid: c.id, tel: c.tel, client: c.name, t: Date.now() + 60000, rest: 0, cur: f.cur, kurs });
+  if (!d) return null;
+  const paid = curConv(sum, f.cur, d.base, kurs), rd = (v) => d.base === 'USD' ? Math.round(v * 100) / 100 : Math.round(v);
+  const mv = (S.d.nasiya.moves || []).filter(m => m.id === c.id);
+  const dues = mv.filter(m => m.amal === 'Qarzga oldi' && m.due && m.due >= Date.now() - 864e5).map(m => m.due).sort((a, b) => a - b);
+  const no = (S.d.nasiya.moves || []).filter(m => m.amal === 'Qarzini berdi').length + 1;
+  return { kind: 'tolov', no, t: Date.now(), client: c.name || '', tel: c.tel || '', cid: c.id, price: sum, cur: f.cur, base: d.base, prev: d.prev, rest: rd(d.prev - paid), due: dues[0] || '', kurs };
+}
 const rcDebtOn = () => localStorage.getItem(NS + 'rcDebt') !== '0';
 /** Mijozning nasiya qoldig'i (bitta asosiy valyutada) berilgan vaqtgacha */
 function clientDebt(rc) {
-  const cl = (S.d.clients || []).find(c => rc.tel && c.tel === String(rc.tel)) || (S.d.clients || []).find(c => c.name === rc.client);
+  const cl = (S.d.clients || []).find(c => rc.cid && c.id === rc.cid) || (S.d.clients || []).find(c => rc.tel && c.tel === String(rc.tel)) || (S.d.clients || []).find(c => c.name === rc.client);
   if (!cl || !cl.id || !S.d.nasiya) return null;
   const mv = (S.d.nasiya.moves || []).filter(m => m.id === cl.id && m.t);
   const first = mv.filter(m => m.amal === 'Qarzga oldi').sort((a, b) => a.t - b.t)[0];
@@ -1079,15 +1116,17 @@ function clientDebt(rc) {
   return { base, prev, rest, total: rd(prev + rest) };
 }
 function receiptLines(rc) {
+  if (rc.kind === 'tolov') return tolovLines(rc);
   const l = [];
   if (rc.items && rc.items.length > 1) {
     if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
     rc.items.forEach((x, i) => {
-      l.push([(i + 1) + '. ' + (x.brand + ' ' + x.model).trim(), money(x.price, x.cur || rc.cur)]);
+      l.push([((rc.off || 0) + i + 1) + '. ' + (x.brand + ' ' + x.model).trim(), money(x.price, x.cur || rc.cur)]);
       const sp = [x.mem, x.batt ? x.batt + '%' : '', x.cond].filter(Boolean).join(' · ');
       l.push(['    IMEI ' + imeiPretty(x.imei), sp]);
     });
-    l.push(['Telefonlar soni', rc.items.length + ' ta']);
+    if (rc.pages && rc.page < rc.pages) return l;
+    l.push(['Telefonlar soni', (rc.nItems || rc.items.length) + ' ta']);
     if (rc.rate && rc.items.some(x => x.cur && x.cur !== rc.cur)) l.push(['Kurs', '$1 = ' + fmt(rc.rate) + ' so\'m']);
   } else {
     l.push(['Telefon', (rc.brand + ' ' + rc.model).trim()], ['IMEI', imeiPretty(rc.imei)]);
@@ -1133,7 +1172,7 @@ function sellerLine() {
   return parts.length ? 'Sotuvchi: ' + parts.join(' · ') : '';
 }
 function receiptPng(rc) {
-  const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const w = warranty(rc); const wd = w ? 1 : 0;
+  const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const last = !rc.pages || rc.page === rc.pages; const w = rc.kind === 'tolov' || !last ? null : warranty(rc); const wd = w ? 1 : 0;
   const sl = sellerLine();
   const H = 400 + lines.reduce((a, l) => a + (l[2] === 'sub' ? 34 : l[2] === 'big' ? 60 : 52), 0) + (wd ? 50 : 0) + (sl ? 44 : 0);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const _ft = x.fillText.bind(x); x.fillText = (t, a, b) => _ft(uz(t), a, b);
@@ -1141,25 +1180,33 @@ function receiptPng(rc) {
   x.fillStyle = '#FFFFFF'; x.fillRect(30, 30, W - 60, H - 60);
   x.fillStyle = '#1C1A17'; x.fillRect(30, 30, W - 60, 110);
   x.textAlign = 'center'; x.fillStyle = '#D9A93E'; x.font = '800 38px Manrope, sans-serif'; x.fillText(st.shopName.toUpperCase(), W / 2, 92);
-  x.fillStyle = '#B5AC9C'; x.font = '500 22px Manrope, sans-serif'; x.fillText('Sotuv cheki № ' + String(rc.no).padStart(4, '0') + ' · ' + dmy(rc.t) + ' ' + hm(rc.t), W / 2, 126);
+  x.fillStyle = '#B5AC9C'; x.font = '500 22px Manrope, sans-serif'; x.fillText((rc.kind === 'tolov' ? 'To\'lov cheki № ' : 'Sotuv cheki № ') + String(rc.no).padStart(4, '0') + (rc.pages ? ' (' + rc.page + '/' + rc.pages + ')' : '') + ' · ' + dmy(rc.t) + ' ' + hm(rc.t), W / 2, 126);
   let y = 200; x.textAlign = 'left';
   lines.forEach(l => {
     if (l[2] === 'sub') { y -= 16; x.textAlign = 'right'; x.fillStyle = '#6B655C'; x.font = '600 20px Manrope, sans-serif'; x.fillText(l[1], W - 70, y); x.textAlign = 'left'; y += 50; return; }
     const big = l[2] === 'big'; if (big) y += 8;
     x.fillStyle = big ? '#9A3F28' : '#6B655C'; x.font = (big ? '800 27px' : '500 24px') + ' Manrope, sans-serif'; x.fillText(l[0], 70, y); x.textAlign = 'right'; x.fillStyle = big ? '#9A3F28' : '#1C1A17'; x.font = (big ? '800 28px' : '700 24px') + ' Manrope, sans-serif'; x.fillText(l[1], W - 70, y); x.textAlign = 'left'; y += 52; });
   x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 20); x.lineTo(W - 70, y - 20); x.stroke(); x.setLineDash([]);
-  y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; x.fillText('Jami', 70, y); x.textAlign = 'right'; x.fillText(money(rc.price, rc.cur), W - 70, y);
+  y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; if (last) { x.fillText(rc.kind === 'tolov' ? 'To\'landi' : 'Jami', 70, y); x.textAlign = 'right'; x.fillText(money(rc.price, rc.cur), W - 70, y); } else { x.font = '700 24px Manrope, sans-serif'; x.fillStyle = '#6B655C'; x.textAlign = 'center'; x.fillText('Davomi ' + (rc.page + 1) + '/' + rc.pages + '-rasmda →', W / 2, y); }
   x.textAlign = 'center'; y += 60;
   if (wd) { x.fillStyle = '#4A6B3A'; x.font = '700 22px Manrope, sans-serif'; x.fillText(w.line, W / 2, y); y += 44; }
   if (sl) { x.fillStyle = '#1C1A17'; x.font = '600 22px Manrope, sans-serif'; x.fillText(sl, W / 2, y); y += 44; }
-  x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText('Xaridingiz uchun rahmat!', W / 2, y);
+  x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText(rc.kind === 'tolov' ? 'Rahmat!' : 'Xaridingiz uchun rahmat!', W / 2, y);
   y += 40; x.font = '600 19px Manrope, sans-serif'; { const parts = [['Dök', '#9A9284'], ['On', '#2f9e5e'], ['dor orqali · t.me/' + BRAND_BOT, '#9A9284']]; const tw = parts.reduce((a, q) => a + x.measureText(q[0]).width, 0); let px = W / 2 - tw / 2; x.textAlign = 'left'; parts.forEach(q => { x.fillStyle = q[1]; _ft(q[0], px, y); px += x.measureText(q[0]).width; }); x.textAlign = 'center'; }
   return c.toDataURL('image/png');
+}
+/** Ko'p telefonli chek: har rasmda 20 tadan (Telegram rasm o'lchami chegarasi va o'qilishi uchun) */
+function receiptPages(rc) {
+  const PER = 20; if (!rc.items || rc.items.length <= PER) return [rc];
+  const n = Math.ceil(rc.items.length / PER), out = [];
+  for (let k = 0; k < n; k++) out.push(Object.assign({}, rc, { items: rc.items.slice(k * PER, (k + 1) * PER), off: k * PER, page: k + 1, pages: n, nItems: rc.items.length }));
+  return out;
 }
 async function sendReceipt(toClient) {
   const rc = par().rc;
   try {
-    const r = await call('sendReceipt', { png: receiptPng(rc), no: String(rc.no).padStart(4, '0'), tel: rc.tel, toClient });
+    let r; const pages = receiptPages(rc);
+    for (const pg of pages) r = await call('sendReceipt', { png: receiptPng(pg), no: String(rc.no).padStart(4, '0') + (pg.pages ? ' (' + pg.page + '/' + pg.pages + ')' : ''), tel: rc.tel, toClient, kind: rc.kind || '' });
     if (r.sentTo === 'client') toast('Chek mijozga yuborildi ✅');
     else toast(toClient ? 'Mijoz botga ulanmagan — chek sizga yuborildi, uni mijozga forward qiling' : 'Chek botda sizga yuborildi');
   } catch (e) { toast(e.error, true); }
@@ -1375,7 +1422,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-v';
+const APP_VER = '12.13-w';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -1648,6 +1695,8 @@ async function saveMove(kind) {
   try {
     const r = await call(kind === 'nasiya' ? 'nasiya' : 'qarz', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Saqlandi ✅');
+    const trc = kind === 'nasiya' && !r.pending && f.amal === 'Qarzini berdi' ? tolovRc(f, sum) : null;
+    if (trc) { trc.t = Date.now(); clearDraft(cur()); bgReload(); S.stack = ['home', 'tchek']; S.params = [{}, { rc: trc }]; S.f = {}; render(); window.scrollTo(0, 0); haptic('success'); return; }
     const invite = kind === 'nasiya' && !r.pending ? f.client : null;
     clearDraft(cur()); bgReload(); back(); maybeInvite(invite);
   } catch (e) { toast(e.error, true); }
