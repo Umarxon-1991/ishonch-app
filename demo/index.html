@@ -2490,7 +2490,10 @@ SCREENS.mijoz = function (p) {
   const owe = n && n.status === 'Qarzdor', ours = q && q.status === 'Qarzdorman';
   const tabs = [['', 'Hammasi', ops.length], ['ol', 'Oldik', cnt('ol')], ['so', 'Sotdik', cnt('so')], ['na', 'Nasiya', cnt('na')], ['qa', 'Qarzim', cnt('qa')]].filter(t => !t[0] || t[2]);
   const list = ops.filter(o => !f.g || o.g === f.g); let lastDay = '';
-  const rows = list.slice(0, f.lim).map(o => { const d = dk(o.t); const hd = d !== lastDay ? `<div class="tiny" style="font-weight:800;margin:8px 2px 0">${d === today() ? 'Bugun' : dmy(o.t)}</div>` : ''; lastDay = d;
+  const perDay = {}; list.forEach(o => { const d = dk(o.t); perDay[d] = perDay[d] || { ol: 0, so: 0 }; if (o.g === 'ol' && o.x.price != null) perDay[d].ol++; if (o.g === 'so') perDay[d].so++; });
+  const chBtn = (g, d, n) => `<button class="pill" style="padding:4px 10px;font-size:12px;min-height:0" onclick="mijozChek('${esc(c.id)}','${g}','${d}')">🧾 ${g === 'ol' ? 'Xarid' : 'Sotuv'} cheki${n > 1 ? ' · ' + n + ' ta' : ''}</button>`;
+  const rows = list.slice(0, f.lim).map(o => { const d = dk(o.t); const pd = perDay[d];
+    const hd = d !== lastDay ? `<div class="row between" style="margin:8px 2px 0;gap:6px;flex-wrap:wrap"><div class="tiny" style="font-weight:800">${d === today() ? 'Bugun' : dmy(o.t)}</div><div class="row" style="gap:6px">${pd.ol && canCost() ? chBtn('ol', d, pd.ol) : ''}${pd.so ? chBtn('so', d, pd.so) : ''}</div></div>` : ''; lastDay = d;
     return hd + `<div class="item" ${recClick(o.k, o.x)}><span class="badge ${o.b[1]}" style="flex:0 0 auto">${esc(o.b[0])}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.ti)}</div>${o.m ? `<div class="m">${esc(o.m)}</div>` : ''}<div class="m">${hm(o.t)}</div></div><div class="s">${o.v}</div></div>`; }).join('');
   return `${header(c.name, c.tel ? telPretty(c.tel) : 'raqam yo\'q', isOwner() ? `<button class="pill" onclick="clientSheet('${esc(c.id)}')">✏️ Tahrir</button>` : '')}
   <div class="card col" style="gap:6px">
@@ -2501,10 +2504,26 @@ SCREENS.mijoz = function (p) {
     ${cnt('so') ? `<div class="row between"><span class="tiny">Unga sotdik</span><b style="text-align:right">${cnt('so')} ta · ${sumBy('so')}</b></div>` : ''}
   </div>
   <div class="chips">${tabs.map(t => `<button class="chip ${f.g === t[0] ? 'on' : ''}" onclick="S.f.g='${t[0]}';S.f.lim=60;render()">${t[1]} · ${t[2]}</button>`).join('')}</div>
+  ${(f.g === 'ol' && canCost() && cnt('ol') > 1) || (f.g === 'so' && cnt('so') > 1) ? `<button class="btn gold" onclick="mijozChek('${esc(c.id)}','${f.g}','')">🧾 Hammasiga bitta ${f.g === 'ol' ? 'Xarid' : 'Sotuv'} cheki (${cnt(f.g)} ta)</button>` : ''}
   <div class="col" style="gap:6px">${rows || '<div class="empty">Hali oldi-berdi yo\'q</div>'}</div>
   ${list.length > f.lim ? `<button class="btn ghost" onclick="S.f.lim+=100;render()">Yana ko'rsatish (${list.length - f.lim})</button>` : ''}
   ${isOwner() && ops.length ? '<div class="tiny">Yozuvni bossangiz: chekni ko\'rish, tahrirlash yoki o\'chirish.</div>' : ''}`;
 };
+// Mijoz kartasidan umumiy chek: shu kun (yoki hammasi) bo'yicha olingan / sotilganlar bitta chekda
+function mijozChek(id, g, day) {
+  const c = clientById(id); if (!c) return;
+  const xs = clientOps(c).filter(o => o.g === g && (!day || dk(o.t) === day)).map(o => o.x).filter(x => x.price != null);
+  if (!xs.length) return toast('Chek uchun yozuv yo\'q', true);
+  if (g === 'ol') return go('ochek', { again: true, rc: olishRc(xs, c.name, c.tel || '') });
+  const cart = xs.slice().sort((a, b) => (a.r || 0) - (b.r || 0)); const cur0 = cart[0].cur, mixed = cart.some(x => x.cur !== cur0);
+  if (cart.length === 1) return go('chek', { rc: receiptFrom(cart[0]), again: true });
+  const total = cart.reduce((a, x) => a + curConv(Number(x.price) || 0, x.cur, cur0, x.rate), 0);
+  const buyOf = (x) => S.d.olingan.filter(o => o.imei === x.imei && (o.t || 0) <= (x.t || 0) + 60000).pop() || {};
+  const last = cart.reduce((a, x) => x.t > a.t ? x : a, cart[0]);
+  const rc = { no: cart[0].r ? cart[0].r - 2 : 0, t: last.t, brand: '', model: '', imei: cart[0].imei, price: cur0 === 'USD' ? Math.round(total * 100) / 100 : Math.round(total), cur: cur0, rate: mixed ? last.rate : undefined, kurs: last.rate, client: c.name, tel: c.tel || '', down: 0, rest: 0, due: '',
+    items: cart.map(x => { const b = buyOf(x); return { brand: x.brand || b.brand || '', model: x.model || b.model || '', imei: x.imei, cond: b.cond || '', mem: b.mem || '', batt: b.batt || '', price: x.price, cur: x.cur }; }) };
+  go('chek', { rc, again: true });
+}
 function clientSheet(id) {
   const c = clientById(id); if (!c) return toast('Mijoz topilmadi', true);
   const nm = ((S.d.nasiya && S.d.nasiya.moves) || []).filter(m => m.id === id).length;
