@@ -299,17 +299,69 @@ const ICON = {
 };
 
 // Oʻzbek harflari: o' g' -> oʻ gʻ (U+02BB), boshqa tutuq belgisi -> ʼ (U+02BC). Faqat ko'rinadigan matnga.
-function uz(t) { return String(t).replace(/([OoGg])['\u2018\u2019`\u02bc]/g, '$1\u02bb').replace(/([A-Za-z\u02bb])['\u2019\u2018`](?=[A-Za-z])/g, '$1\u02bc'); }
+function uzLat(t) { return String(t).replace(/([OoGg])['\u2018\u2019`\u02bc]/g, '$1\u02bb').replace(/([A-Za-z\u02bb])['\u2019\u2018`](?=[A-Za-z])/g, '$1\u02bc'); }
+// ── Kirill alifbosi (Sozlamalar → Alifbo). Faqat ilova matni o'giriladi; ism, model, brend kabi kiritilgan ma'lumot o'zgarmaydi ──
+const CYR = (() => { try { return localStorage.getItem((typeof NS === 'string' ? NS : '') + 'abc') === 'cyr'; } catch (e) { return false; } })();
+let _keep = null, _keepAt = 0;
+function keepWords() {
+  if (_keep && Date.now() - _keepAt < 3000) return _keep;
+  const k = new Set(); const add = (v) => String(v || '').toLowerCase().replace(/[\u2018\u2019`\u02bb\u02bc]/g, "'").split(/[^a-z'\u00f6\u015f]+/).forEach(w => { if (w) k.add(w); });
+  try {
+    const d = (typeof S !== 'undefined' && S.d) || {};
+    (d.brands || []).forEach(add); (d.olingan || []).forEach(o => { add(o.brand); add(o.model); add(o.from); });
+    (d.sotilgan || []).forEach(o => { add(o.brand); add(o.model); add(o.to); }); (d.clients || []).forEach(c => add(c.name));
+    ((d.nasiya && d.nasiya.moves) || []).forEach(m => add(String(m.label || '').split(' \u00b7 ')[0]));
+    ((d.qarzlarim && d.qarzlarim.moves) || []).forEach(m => add(String(m.label || '').split(' \u00b7 ')[0]));
+    if (d.settings) { add(d.settings.shopName); add(d.settings.sellerName); } if (d.me) add(d.me.name);
+  } catch (e) {}
+  ['telegram', 'iphone', 'samsung', 'xiaomi', 'redmi', 'galaxy', 'pro', 'max', 'plus', 'ultra', 'lite', 'note', 'mini', 'android', 'raqamli', 'excel', 'google', 'sheets'].forEach(w => k.add(w));
+  ['telefon', 'telefonlar', 'boshqa', 'do\'kon', 'mijoz', 'savdo', 'market', 'magazin', 'servis'].forEach(w => k.delete(w));
+  _keep = k; _keepAt = Date.now(); return k;
+}
+const CYR_MAP = { a: 'а', b: 'б', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'ҳ', i: 'и', j: 'ж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'қ', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', x: 'х', y: 'й', z: 'з', c: 'с', w: 'в' };
+function cyrWord(w) {
+  const lw = w.toLowerCase(); let out = '', i = 0;
+  const ap = (ch) => /['\u2018\u2019`\u02bb\u02bc]/.test(ch || '');
+  while (i < lw.length) {
+    const c = lw[i], n = lw[i + 1];
+    if ((c === 'o' || c === 'g') && ap(n)) { out += c === 'o' ? 'ў' : 'ғ'; i += 2; continue; }
+    if (ap(c)) { out += 'ъ'; i++; continue; }
+    if (c === 's' && n === 'h') { out += 'ш'; i += 2; continue; }
+    if (c === 'c' && n === 'h') { out += 'ч'; i += 2; continue; }
+    if (c === 'y' && !(n === 'o' && ap(lw[i + 2]))) { const m = { o: 'ё', u: 'ю', a: 'я', e: 'е' }[n]; if (m) { out += m; i += 2; continue; } }
+    if (c === 'e' && (i === 0 || 'aoiueё'.indexOf(lw[i - 1]) >= 0)) { out += 'э'; i++; continue; }
+    out += CYR_MAP[c] || c; i++;
+  }
+  if (w === w.toUpperCase() && w.length > 1) return out.toUpperCase();
+  return w[0] !== lw[0] ? out[0].toUpperCase() + out.slice(1) : out;
+}
+function cyr(t) {
+  const keep = keepWords();
+  return String(t).replace(/[A-Za-z][A-Za-z'\u2018\u2019`\u02bb\u02bc]*/g, (w, off, str) => {
+    const pv = str[off - 1] || '', nx = str[off + w.length] || '';
+    if (/[0-9@\/._\u00f6\u00d6\u015f\u015e]/.test(pv) || /[0-9@\/_\u00f6\u00d6\u015f\u015e]/.test(nx) || (nx === '.' && /[a-z]/i.test(str[off + w.length + 1] || ''))) return w;
+    const core = w.replace(/['\u2018\u2019`\u02bb\u02bc]+$/, ''); const tail = w.slice(core.length);
+    if (!core) return w;
+    if (core.length === 1 && core === core.toUpperCase()) return w;
+    if (core === core.toUpperCase() && core.length <= 4) return w;
+    if (keep.has(core.toLowerCase().replace(/[\u2018\u2019`\u02bb\u02bc]/g, "'"))) return w;
+    return cyrWord(core) + tail;
+  });
+}
+function uz(t) { return CYR ? cyr(t) : uzLat(t); }
+const UZ_NEED = CYR ? /[A-Za-z]/ : /['\u2018\u2019`]/;
 function uzNode(root) {
-  if (root.nodeType === 3) { const v = root.nodeValue; if (/['\u2018\u2019`]/.test(v)) { const n = uz(v); if (n !== v) root.nodeValue = n; } return; }
+  if (root.nodeType === 3) { const v = root.nodeValue; if (UZ_NEED.test(v) && !(root.parentNode && root.parentNode.closest && root.parentNode.closest('[data-raw]'))) { const n = uz(v); if (n !== v) root.nodeValue = n; } return; }
   if (root.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(root.tagName)) return;
-  if (root.placeholder && /['\u2019]/.test(root.placeholder)) root.placeholder = uz(root.placeholder);
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  if (root.closest && root.closest('[data-raw]')) return;
+  if (root.placeholder && UZ_NEED.test(root.placeholder)) root.placeholder = uz(root.placeholder);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (x) => x.nodeType === 1 && x.hasAttribute('data-raw') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   let n; while ((n = w.nextNode())) {
-    if (n.nodeType === 3) { if (n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName)) continue; const v = n.nodeValue; if (/['\u2018\u2019`]/.test(v)) { const x = uz(v); if (x !== v) n.nodeValue = x; } }
-    else if (n.placeholder && /['\u2019]/.test(n.placeholder)) n.placeholder = uz(n.placeholder);
+    if (n.nodeType === 3) { if (n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName)) continue; const v = n.nodeValue; if (UZ_NEED.test(v)) { const x = uz(v); if (x !== v) n.nodeValue = x; } }
+    else if (n.placeholder && UZ_NEED.test(n.placeholder)) n.placeholder = uz(n.placeholder);
   }
 }
+function setAbc(v) { localStorage.setItem(NS + 'abc', v); location.reload(); }
 new MutationObserver(ms => ms.forEach(m => { if (m.type === 'characterData') uzNode(m.target); else m.addedNodes.forEach(uzNode); })).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 function haptic(type) { try { tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(type); } catch (e) {} }
 function toast(msg, err) {
@@ -578,7 +630,7 @@ const AFTER = {};
 // ── Bugun (egasi) / Bosh (shogird) ──
 // DökOndor brendi (ilova pastida va chekda)
 const BRAND_ICON = '<svg width="18" height="18" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1c1b19"/><rect x="56" y="166" width="400" height="180" rx="90" fill="#2f9e5e"/><circle cx="366" cy="256" r="68" fill="#f4f1ea"/></svg>';
-const brandWord = () => 'Dök<span style="color:#2f9e5e">On</span>dor';
+const brandWord = () => '<span data-raw>Dök<span style="color:#2f9e5e">On</span>dor</span>';
 const BRAND_BOT = 'dokondor_uz_bot';
 const BRAND_SLOGAN = 'Dökoningizning raqamli eşigi!';
 function openBrand() { const u = 'https://t.me/' + BRAND_BOT; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u); }
@@ -1400,7 +1452,7 @@ function receiptPng(rc) {
   if (wd) { x.fillStyle = '#4A6B3A'; x.font = '700 22px Manrope, sans-serif'; x.fillText(w.line, W / 2, y); y += 44; }
   if (sl) { x.fillStyle = '#1C1A17'; x.font = '600 22px Manrope, sans-serif'; x.fillText(sl, W / 2, y); y += 44; }
   x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText(rc.kind === 'tolov' || rc.kind === 'olish' || rc.kind === 'harakat' ? 'Rahmat!' : 'Xaridingiz uchun rahmat!', W / 2, y);
-  y += 40; x.font = '600 19px Manrope, sans-serif'; { const parts = [['Dök', '#9A9284'], ['On', '#2f9e5e'], ['dor orqali · t.me/' + BRAND_BOT, '#9A9284']]; const tw = parts.reduce((a, q) => a + x.measureText(q[0]).width, 0); let px = W / 2 - tw / 2; x.textAlign = 'left'; parts.forEach(q => { x.fillStyle = q[1]; _ft(q[0], px, y); px += x.measureText(q[0]).width; }); x.textAlign = 'center'; }
+  y += 40; x.font = '600 19px Manrope, sans-serif'; { const parts = [['Dök', '#9A9284'], ['On', '#2f9e5e'], ['dor ' + uz('orqali') + ' · t.me/' + BRAND_BOT, '#9A9284']]; const tw = parts.reduce((a, q) => a + x.measureText(q[0]).width, 0); let px = W / 2 - tw / 2; x.textAlign = 'left'; parts.forEach(q => { x.fillStyle = q[1]; _ft(q[0], px, y); px += x.measureText(q[0]).width; }); x.textAlign = 'center'; }
   y += 32; x.fillStyle = '#2f9e5e'; x.font = 'italic 600 18px Manrope, sans-serif'; x.fillText(BRAND_SLOGAN, W / 2, y);
   return c.toDataURL('image/png');
 }
@@ -1645,7 +1697,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zk';
+const APP_VER = '12.13-zl';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2636,6 +2688,7 @@ SCREENS.sozlamalar = function () {
   </div>
   <div class="sect">TELEFON</div>
   <div class="card" style="padding:2px 14px">
+    <div class="setrow"><div class="grow">🔤 Alifbo</div><div class="seg mini" data-raw><button class="${CYR ? '' : 'on'}" onclick="setAbc('lat')">Lotin</button><button class="${CYR ? 'on' : ''}" onclick="setAbc('cyr')">Кирилл</button></div></div>
     <button class="setrow" onclick="addHome()"><div class="grow">📲 Telefon ekraniga qo'shish</div><b>${HS === 'added' ? 'Qo\'shilgan' : ''}</b>${ICON.chev}</button>
   </div>
   <div class="sect">OBUNA</div>
