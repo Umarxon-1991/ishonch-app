@@ -603,7 +603,7 @@ SCREENS.home = function () {
   ${homeCard()}
   ${actionTiles()}
   ${(S.d.staffCount > 0 && pend > 0) ? `<button class="banner" onclick="go('tasdiqlash')"><div class="logo" style="width:36px;height:36px;border-radius:12px">${pend}</div><div class="grow"><div class="h2">Tasdiq kutmoqda</div><div class="tiny" style="color:#6B4C0E">Shogirdlar kiritgan yozuvlar</div></div>${ICON.chev}</button>` : ''}
-  <div class="row between"><span class="h2">Bugungi yozuvlar</span><a onclick="tab('hisobot')" style="font-size:13px;font-weight:600">Hammasi</a></div>
+  <div class="row between"><span class="h2">Bugungi yozuvlar</span><span class="row" style="gap:14px">${recent.length ? `<a onclick="go('kunlik',{kind:'all',sel:1})" style="font-size:13px;font-weight:600">☑ Belgilash</a>` : ''}<a onclick="tab('hisobot')" style="font-size:13px;font-weight:600">Hammasi</a></span></div>
   <div class="col">${recent.length ? recent.map(recordRow).join('') : '<div class="empty">Bugun hali yozuv yo\'q</div>'}</div>`;
 };
 
@@ -619,14 +619,49 @@ function todayRecords(a, b) {
 // Bugun sotilgan / olingan telefonlar ro'yxati (bosh ekrandagi tugmalardan)
 SCREENS.kunlik = function (p) {
   const a = p.a || today(), b = p.b || a, one = a === b;
-  const list = todayRecords(a, b).filter(r => r.kind === p.kind);
+  const allK = p.kind === 'all';
+  const list = todayRecords(a, b).filter(r => allK || r.kind === p.kind);
   const sale = p.kind === 'Sotildi';
+  const f = S.f; f.ks = f.ks || {}; if (f.kOn === undefined) f.kOn = !!p.sel && isOwner();
+  if (f.kOn && isOwner()) {
+    const key = (r) => KIND_REC[r.kind] + ':' + r.r + ':' + r.t; const sel = list.filter(r => r.r && KIND_REC[r.kind] && f.ks[key(r)]);
+    return `${header((allK ? (a === today() ? 'Bugungi yozuvlar' : keyToDmy(a)) : (one ? (a === today() ? 'Bugun' : keyToDmy(a)) : keyToDmy(a) + ' – ' + keyToDmy(b)) + ' ' + (sale ? 'sotilganlar' : 'olinganlar')), 'Belgilang · ' + list.length + ' ta')}
+    <div class="row between" style="gap:8px"><button class="pill" onclick="kunSelAll()">${sel.length === list.filter(r => r.r).length ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.kOn=false;S.f.ks={};render()">Bekor</button></div>
+    <div class="col" style="padding-bottom:110px">${list.map(r => { const k = key(r); const on = !!f.ks[k]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="kunSel('${k}')"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><span class="badge ${r.cls}">${r.kind}</span><div class="grow" style="min-width:0"><div class="t">${esc(r.title)}</div><div class="m">${esc([r.meta, r.t ? hm(r.t) : ''].filter(Boolean).join(' · '))}</div></div><div class="s">${esc(r.sum)}</div></button>`; }).join('') || '<div class="empty">Yozuv yo\'q</div>'}</div>
+    <div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${sel.length} ta tanlandi</div><button class="btn sm red" style="flex:0 1 auto;width:auto;padding:0 18px" ${sel.length ? '' : 'disabled'} onclick="kunDel()">🗑️ O'chirish</button></div>`;
+  }
+  if (allK) return `${header('Bugungi yozuvlar', list.length + ' ta')}${isOwner() && list.length ? `<button class="pill" onclick="S.f.kOn=true;render()">☑ Belgilash</button>` : ''}<div class="col">${list.map(recordRow).join('') || '<div class="empty">Yozuv yo\'q</div>'}</div>`;
   const when = p.label || (one ? (a === today() ? 'Bugun' : keyToDmy(a)) : keyToDmy(a) + ' – ' + keyToDmy(b));
   const rows = one ? list : list.map(r => Object.assign({}, r, { meta: [dm(r.t), r.meta].filter(Boolean).join(' · ') }));
   return `${header(when + ' ' + (sale ? 'sotilganlar' : 'olinganlar'), list.length + ' ta' + (a === today() && one ? ' · ' + longDate(today()) : ''))}
   <div class="col">${rows.length ? rows.map(recordRow).join('') : `<div class="empty">Bu davrda ${sale ? 'sotuv' : 'xarid'} yo'q</div>`}</div>
+  ${list.length && isOwner() ? `<button class="pill" onclick="S.f.kOn=true;render()">☑ Belgilab o'chirish</button>` : ''}
   ${list.length ? `<div class="tiny" style="text-align:center">${isOwner() ? 'Yozuvni bossangiz: telefon tarixi, tahrirlash yoki o\'chirish' : 'Telefonni bossangiz tarixi ochiladi'}${sale ? '. Chekni tarixdan qayta chiqarasiz' : ''}.</div>` : ''}`;
 };
+function kunSel(k) { S.f.ks[k] = !S.f.ks[k]; render(); }
+function kunList() { const p = par(); const a = p.a || today(), b = p.b || a; return todayRecords(a, b).filter(r => (p.kind === 'all' || r.kind === p.kind) && r.r && KIND_REC[r.kind]); }
+function kunSelAll() { const l = kunList(); const key = (r) => KIND_REC[r.kind] + ':' + r.r + ':' + r.t; const all = l.every(r => S.f.ks[key(r)]); l.forEach(r => { S.f.ks[key(r)] = !all; }); render(); }
+function kunPicked() { return Object.keys(S.f.ks || {}).filter(k => S.f.ks[k]).map(k => { const x = k.split(':'); return { kind: x[0], r: Number(x[1]), t: Number(x[2]) }; }); }
+function kunDel() {
+  const l = kunPicked(); if (!l.length) return toast('Yozuv belgilang', true);
+  const cnt = {}; l.forEach(x => { cnt[x.kind] = (cnt[x.kind] || 0) + 1; });
+  openSheet(`<div class="h2">${l.length} ta yozuvni o'chirasizmi?</div>
+  <div class="tiny">${Object.keys(cnt).map(k => (REC_NAME[k] || k) + ': ' + cnt[k] + ' ta').join(' · ')}</div>
+  <div class="tiny">Nasiyaga sotuv o'chirilsa, uning qarzi ham o'chadi. Sotilgan telefon xaridi faqat sotuvi bilan birga o'chadi. Xato bo'lsa, O'zgarishlar tarixida “Hammasini tiklash” bilan qaytariladi.</div>
+  <button class="btn red" onclick="kunDelGo()">Ha, ${l.length} tasini o'chirish</button><button class="btn ghost" onclick="closeSheet()">Bekor</button>`);
+}
+async function kunDelGo() {
+  const pri = { sotilgan: 0, nasiya: 1, qarz: 1, xarajat: 1, olingan: 2 };
+  const l = kunPicked().sort((a, b) => (pri[a.kind] || 1) - (pri[b.kind] || 1)); closeSheet();
+  let n = 0; const errs = [];
+  for (const x of l) {
+    toast('O\'chirilyapti… ' + (n + errs.length + 1) + '/' + l.length);
+    try { await call('delRecord', x, true); n++; }
+    catch (e) { if (!/o'zgargan yoki o'chirilgan|topilmadi/.test(e.error || '')) errs.push(e.error); }
+  }
+  haptic('success'); toast(n + ' ta yozuv o\'chirildi' + (errs.length ? ' · ' + errs.length + ' tasi o\'chmadi: ' + errs[0] : ''), !!errs.length);
+  S.f.ks = {}; S.f.kOn = false; await reload(true).catch(() => {}); render();
+}
 function recordRow(r) {
   const rk = KIND_REC[r.kind];
   const click = isOwner() && r.r && rk ? `onclick="recMenu('${rk}',${r.r},${r.t})"` : r.imei ? `onclick="go('tarix',{imei:'${esc(r.imei)}'})"` : '';
@@ -736,19 +771,19 @@ function afterRecChange() {
 SCREENS.jurnal = function () {
   const f = S.f;
   if (!f.log) { call('changeLog', {}, true).then(l => { if (cur() === 'jurnal') { S.f.log = l; render(); } }).catch(e => toast(e.error, true)); return `${header('O\'zgarishlar tarixi')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
-  const act = { edit: ['Tahrirlandi', 'b-nas'], del: ['O\'chirildi', 'b-exp'], restore: ['Tiklandi', 'b-sale'] };
+  const act = { edit: ['Tahrirlandi', 'b-nas'], del: ['O\'chirildi', 'b-exp'], restore: ['Tiklandi', 'b-sale'], merge: ['Birlashtirildi', 'b-buy'] };
   const val = (v) => v && typeof v === 'object' && v.$d !== undefined ? dmy(v.$d) : (typeof v === 'number' && v > 999 ? fmt(v) : String(v === '' ? '—' : v));
   const grp = {}; // birga o'chirilganlar (bir daqiqa ichida, ketma-ket)
   for (let i = 0; i < f.log.length;) {
     let j = i; const a = f.log[i];
-    if (a.act === 'del' && !a.restored) { while (j + 1 < f.log.length) { const b = f.log[j + 1]; if (b.act === 'del' && !b.restored && b.kind === a.kind && b.by === a.by && Math.abs(f.log[j].ts - b.ts) < 60000) j++; else break; } }
-    if (j > i) grp[i] = f.log.slice(i, j + 1).map(x => x.id);
+    if (a.act === 'del' && !a.restored) { while (j + 1 < f.log.length) { const b = f.log[j + 1]; if (b.act === 'del' && !b.restored && b.by === a.by && Math.abs(f.log[j].ts - b.ts) < 60000) j++; else break; } }
+    if (j > i) grp[i] = f.log.slice(i, j + 1);
     i = j + 1;
   }
   f.grp = grp;
   return `${header('O\'zgarishlar tarixi', 'Tahrir va o\'chirishlar · oxirgi 200 ta')}
   <div class="col">${f.log.length ? f.log.map((e, idx) => {
-    const gh = grp[idx] ? `<div class="card row between" style="gap:8px;background:#FBF1E6"><div class="h2" style="font-size:14px">${grp[idx].length} ta ${REC_NAME[e.kind] || 'yozuv'} birga o'chirilgan</div><button class="pill" style="flex:0 0 auto" onclick="recRestoreAll(${idx})">Hammasini tiklash</button></div>` : '';
+    const gh = grp[idx] ? `<div class="card row between" style="gap:8px;background:#FBF1E6"><div class="h2" style="font-size:14px">${grp[idx].length} ta ${grp[idx].every(x => x.kind === e.kind) ? (REC_NAME[e.kind] || 'yozuv') : 'yozuv'} birga o'chirilgan</div><button class="pill" style="flex:0 0 auto" onclick="recRestoreAll(${idx})">Hammasini tiklash</button></div>` : '';
     const ch = e.act === 'edit' && e.before ? Object.keys(e.after).map(c => e.kind === 'mijoz' && c === '3' ? (telPretty(String(e.before[c])) || '—') + ' → ' + (telPretty(String(e.after[c])) || '—') : val(e.before[c]) + ' → ' + val(e.after[c])).join('; ') : '';
     return gh + `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
       ${e.act === 'del' ? (e.restored ? '<span class="badge b-gray">Tiklangan</span>' : `<button class="pill" onclick="recRestore('${esc(e.id)}')">Tiklash</button>`) : ''}</div>`;
@@ -756,7 +791,9 @@ SCREENS.jurnal = function () {
   <div class="tiny">O'chirilgan yozuv tiklansa, o'z sanasi va kursi bilan qaytadi. Nasiyaga sotuv tiklansa, uning qarzi ham qaytadi.</div>`;
 };
 async function recRestoreAll(idx) {
-  const ids = ((S.f.grp || {})[idx] || []).slice().reverse(); if (!ids.length) return;
+  const es = ((S.f.grp || {})[idx] || []); if (!es.length) return;
+  const links = es.map(x => x.link).filter(Boolean); const pri = { olingan: 0, mijoz: 0, kurs: 0 };
+  const ids = es.slice().reverse().filter(x => links.indexOf(x.id) < 0).sort((a, b) => (pri[a.kind] === 0 ? 0 : 1) - (pri[b.kind] === 0 ? 0 : 1)).map(x => x.id);
   let n = 0; const errs = [];
   for (const id of ids) { toast('Tiklanyapti… ' + (n + errs.length + 1) + '/' + ids.length); try { await call('restoreRecord', { id }, true); n++; } catch (e) { errs.push(e.error); } }
   toast(n + ' ta tiklandi ✅' + (errs.length ? ' · ' + errs.length + ' tasi tiklanmadi: ' + errs[0] : ''), !!errs.length);
@@ -1581,7 +1618,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zf';
+const APP_VER = '12.13-zg';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2339,12 +2376,39 @@ SCREENS.mijozlar = function () {
     const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
     return `<div class="item" role="button" tabindex="0" onclick="clientSheet('${esc(c.id)}')"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)} ${onBot(c.tel) ? BOT_OK : ''}</div><div class="m">ID ${esc(c.id || '—')}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
   };
+  f.ms = f.ms || {};
+  const mrow = (c) => { const on = !!f.ms[c.id]; const l = labelOf(c); const n = nas.find(s => s.label === l); return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="S.f.ms['${esc(c.id)}']=!S.f.ms['${esc(c.id)}'];render()"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : 'raqam yo\'q'} · ID ${esc(c.id || '—')}</div></div>${n && n.status === 'Qarzdor' ? `<span class="badge b-exp">${debtStr(n.usd, n.uzs)}</span>` : ''}</button>`; };
   return `${header('Mijozlar', S.d.clients.length + ' ta', `<button class="pill" onclick="clientNewSheet()">+ Yangi</button>`)}
   <input id="mq" class="inp" placeholder="Ism yoki raqam bo'yicha qidirish" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._mq);window._mq=setTimeout(()=>{render();const i=$('mq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
   <button class="btn sm ghost" onclick="contactsSheet()">📇 Telefon kontaktlaridan qo'shish</button>
-  <div class="col">${list.length ? list.map(row).join('') : '<div class="empty">Mijoz topilmadi</div>'}</div>
+  ${f.mOn ? `<div class="card col" style="gap:4px;background:#FBF1E6"><div class="h2" style="font-size:14px">Bir odam ikki marta yozilganmi?</div><div class="tiny">Ikkalasini (yoki ko'prog'ini) belgilang, keyin “Birlashtirish”. Qarzlari, xarid va sotuvlari bitta mijozga o'tadi.</div><button class="pill" style="align-self:flex-start;margin-top:4px" onclick="S.f.mOn=false;S.f.ms={};render()">Bekor</button></div>` : `<button class="btn sm ghost" onclick="S.f.mOn=true;S.f.ms={};render()">🔗 Ikki marta yozilgan mijozni birlashtirish</button>`}
+  <div class="col" style="${f.mOn ? 'padding-bottom:110px' : ''}">${list.length ? list.map(c => f.mOn ? mrow(c) : row(c)).join('') : '<div class="empty">Mijoz topilmadi</div>'}</div>
+  ${f.mOn ? (() => { const n = Object.keys(f.ms || {}).filter(k => f.ms[k]).length; return `<div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${n} ta tanlandi</div><button class="btn sm" style="flex:0 1 auto;width:auto;padding:0 18px" ${n >= 2 ? '' : 'disabled'} onclick="mergeSheet()">🔗 Birlashtirish</button></div>`; })() : ''}
   <div class="tiny">Mijozni bossangiz: ismi va raqamini tuzatish yoki o'chirish. Ism o'zgarsa ham nasiya va qarzlari saqlanadi.</div>`;
 };
+// Mijozlarni birlashtirish (faqat egasi; qaytarib bo'lmaydi — tasdiq so'raladi)
+function mergeSel() { return S.d.clients.filter(c => S.f.ms && S.f.ms[c.id]); }
+function mergeSheet() {
+  const l = mergeSel(); if (l.length < 2) return toast('Kamida 2 ta mijoz belgilang', true);
+  openSheet(`<div class="h2">Qaysi biri qolsin?</div><div class="tiny">Qolganlarining hamma yozuvlari shu mijozga o'tadi, o'zlari ro'yxatdan o'chadi.</div>
+  <div class="col">${l.map(c => `<button class="item" onclick="mergeConfirm('${esc(c.id)}')"><div class="logo" style="width:34px;height:34px;border-radius:11px;font-size:12px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : 'raqam yo\'q'} · ID ${esc(c.id)}</div></div><span class="pill">Shu qolsin</span></button>`).join('')}</div>`);
+}
+function mergeConfirm(keepId) {
+  const l = mergeSel(); const k = l.find(c => c.id === keepId); const drop = l.filter(c => c.id !== keepId);
+  const tels = Array.from(new Set(l.map(c => c.tel).filter(Boolean)));
+  openSheet(`<div class="h2">Birlashtirasizmi?</div>
+  <div class="tiny">${drop.map(c => '<b>' + esc(c.name) + '</b>' + (c.tel ? ' (' + esc(telPretty(c.tel)) + ')' : '')).join(', ')} → <b>${esc(k.name)}</b>${k.tel ? ' (' + esc(telPretty(k.tel)) + ')' : ''}</div>
+  <div class="tiny">Nasiya va qarz harakatlari, xarid va sotuvlari ${esc(k.name)} ga o'tadi. Buni keyin qaytarib bo'lmaydi.</div>
+  ${tels.length > 1 ? `<div class="tiny" style="color:var(--bad);font-weight:700">Diqqat: raqamlari har xil (${tels.map(telPretty).join(', ')}). Rostdan bitta odammi? Qoladigan mijozning raqami saqlanadi.</div>` : ''}
+  <button class="btn" onclick="mergeGo('${esc(keepId)}')">Ha, birlashtirish</button><button class="btn ghost" onclick="closeSheet()">Bekor</button>`);
+}
+async function mergeGo(keepId) {
+  const drop = mergeSel().filter(c => c.id !== keepId); closeSheet(); let n = 0, moved = 0;
+  try { for (const c of drop) { toast('Birlashtirilyapti… ' + (n + 1) + '/' + drop.length); const r = await call('clientMerge', { keep: keepId, drop: c.id, force: true }, true); moved += (r && r.moved) || 0; n++; } }
+  catch (e) { toast((e && e.error) || 'Xatolik', true); }
+  if (n) { haptic('success'); toast(n + ' ta mijoz birlashtirildi ✅ (' + moved + ' ta yozuv o\'tdi)'); }
+  S.f.mOn = false; S.f.ms = {}; await reload(true, true).catch(() => {}); render();
+}
 function contactsSheet() {
   const bot = 'https://t.me/' + (S.d.botUser || '');
   openSheet(`<div class="h2">Telefon kontaktlaridan qo'shish</div>
