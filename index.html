@@ -358,7 +358,7 @@ function saveDraft() {
   try { if (draftHas(S.f)) localStorage.setItem(draftKey(sc), JSON.stringify(Object.assign({}, S.f, { _t: Date.now() }))); else localStorage.removeItem(draftKey(sc)); } catch (e) {}
 }
 function loadDraft(sc, params) {
-  if (DRAFT_SCREENS.indexOf(sc) < 0) return {};
+  if (DRAFT_SCREENS.indexOf(sc) < 0 || (params && params.imeis)) return {};
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(sc)) || 'null'); if (!d || !draftHas(d)) return {};
     const cid = (c) => c ? String(c.id || c.label || c.name || '') : '';
@@ -738,14 +738,30 @@ SCREENS.jurnal = function () {
   if (!f.log) { call('changeLog', {}, true).then(l => { if (cur() === 'jurnal') { S.f.log = l; render(); } }).catch(e => toast(e.error, true)); return `${header('O\'zgarishlar tarixi')}<div class="center" style="min-height:30vh"><div class="spin"></div></div>`; }
   const act = { edit: ['Tahrirlandi', 'b-nas'], del: ['O\'chirildi', 'b-exp'], restore: ['Tiklandi', 'b-sale'] };
   const val = (v) => v && typeof v === 'object' && v.$d !== undefined ? dmy(v.$d) : (typeof v === 'number' && v > 999 ? fmt(v) : String(v === '' ? '—' : v));
+  const grp = {}; // birga o'chirilganlar (bir daqiqa ichida, ketma-ket)
+  for (let i = 0; i < f.log.length;) {
+    let j = i; const a = f.log[i];
+    if (a.act === 'del' && !a.restored) { while (j + 1 < f.log.length) { const b = f.log[j + 1]; if (b.act === 'del' && !b.restored && b.kind === a.kind && b.by === a.by && Math.abs(f.log[j].ts - b.ts) < 60000) j++; else break; } }
+    if (j > i) grp[i] = f.log.slice(i, j + 1).map(x => x.id);
+    i = j + 1;
+  }
+  f.grp = grp;
   return `${header('O\'zgarishlar tarixi', 'Tahrir va o\'chirishlar · oxirgi 200 ta')}
-  <div class="col">${f.log.length ? f.log.map(e => {
+  <div class="col">${f.log.length ? f.log.map((e, idx) => {
+    const gh = grp[idx] ? `<div class="card row between" style="gap:8px;background:#FBF1E6"><div class="h2" style="font-size:14px">${grp[idx].length} ta ${REC_NAME[e.kind] || 'yozuv'} birga o'chirilgan</div><button class="pill" style="flex:0 0 auto" onclick="recRestoreAll(${idx})">Hammasini tiklash</button></div>` : '';
     const ch = e.act === 'edit' && e.before ? Object.keys(e.after).map(c => e.kind === 'mijoz' && c === '3' ? (telPretty(String(e.before[c])) || '—') + ' → ' + (telPretty(String(e.after[c])) || '—') : val(e.before[c]) + ' → ' + val(e.after[c])).join('; ') : '';
-    return `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
+    return gh + `<div class="item"><div class="grow"><div class="row" style="gap:6px"><span class="badge ${act[e.act][1]}">${act[e.act][0]}</span><span class="tiny">${REC_NAME[e.kind] || ''}</span></div><div class="t">${esc(e.title || '')}</div>${ch ? `<div class="m">${esc(ch)}</div>` : ''}<div class="m">${dmy(e.ts)} ${hm(e.ts)} · ${esc(e.by || '')}${e.n ? ' · ' + e.n + ' ta yozuv qayta hisoblandi' : ''}</div></div>
       ${e.act === 'del' ? (e.restored ? '<span class="badge b-gray">Tiklangan</span>' : `<button class="pill" onclick="recRestore('${esc(e.id)}')">Tiklash</button>`) : ''}</div>`;
   }).join('') : '<div class="empty">Hali o\'zgarish yo\'q</div>'}</div>
   <div class="tiny">O'chirilgan yozuv tiklansa, o'z sanasi va kursi bilan qaytadi. Nasiyaga sotuv tiklansa, uning qarzi ham qaytadi.</div>`;
 };
+async function recRestoreAll(idx) {
+  const ids = ((S.f.grp || {})[idx] || []).slice().reverse(); if (!ids.length) return;
+  let n = 0; const errs = [];
+  for (const id of ids) { toast('Tiklanyapti… ' + (n + errs.length + 1) + '/' + ids.length); try { await call('restoreRecord', { id }, true); n++; } catch (e) { errs.push(e.error); } }
+  toast(n + ' ta tiklandi ✅' + (errs.length ? ' · ' + errs.length + ' tasi tiklanmadi: ' + errs[0] : ''), !!errs.length);
+  S.f.log = null; render(); afterRecChange();
+}
 async function recRestore(id) {
   try {
     await call('restoreRecord', { id });
@@ -860,6 +876,7 @@ function subLine() {
 SCREENS.sotdim = function (p) {
   const f = S.f;
   f.cart = f.cart || [];
+  if (p.imeis && !f.cartInit) { f.cartInit = 1; f.cart = []; p.imeis.forEach(im => { const it = stock().find(o => imeiIs(o, im)); if (it) f.cart.push({ it, price: '', cur: it.cur === 'SUM' ? 'SUM' : 'USD' }); }); if (f.cart.length) f.cur = f.cart[0].cur; }
   if (p.imei && !f.cartInit) { f.cartInit = 1; const it = stock().find(o => imeiIs(o, p.imei)); if (it && !f.cart.some(c => c.it.imei === it.imei)) { f.cart.push({ it, price: '' }); f.cur = it.cur === 'SUM' ? 'SUM' : 'USD'; } }
   f.cur = f.cur || 'USD';
   const n = f.cart.length; const searching = !n || f.adding;
@@ -980,12 +997,28 @@ function searchClients() {
   S.f.cres = list;
   el.innerHTML = list.length ? list.map((c, i) => `<button class="item" onclick="S.f.client=S.f.cres[${i}];render()"><div class="logo" style="width:34px;height:34px;border-radius:11px;font-size:12px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${esc(telPretty(c.tel))}</div></div></button>`).join('') : '<div class="hint">Topilmadi. “+ Yangi” bilan qo\'shing.</div>';
 }
-function addNewClient(canSkip) {
+// O'xshash ismli mijozlar (Anvar / Anvarjon / anvar aka) — ikki marta saqlanmasin
+const nameKey = (n) => String(n || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\s+(aka|opa|uka|xola|amaki)$/, '').trim().split(/\s+/)[0].replace(/(jon|bek|xon|boy)$/, '');
+function similarClients(name, tel) {
+  const k = nameKey(name); if (k.length < 3) return [];
+  return S.d.clients.filter(c => c.tel !== tel && (() => { const ck = nameKey(c.name); return ck.length >= 3 && (ck === k || ck.indexOf(k) === 0 || k.indexOf(ck) === 0); })()).slice(0, 6);
+}
+function pickSimilar(i) { const c = (S.f._sim || [])[i]; if (!c) return; closeSheet(); S.f.client = c; S.f.newClient = false; S.f._sim = null; toast('Tanlandi: ' + c.name); render(); }
+function addNewClient(canSkip, force) {
   const name = $('cn').value.trim(); let tel = digits($('ct').value);
   if (tel.length === 12 && tel.indexOf('998') === 0) tel = tel.slice(3);
   if (!name) return toast('Ismni yozing', true);
   if (tel && tel.length !== 9) return toast('Telefon raqami to\'liq emas: +998 dan keyin 9 ta raqam (90 123 45 67)', true);
   const same = tel && S.d.clients.find(c => c.tel === tel);
+  if (!same && !force) {
+    const sim = similarClients(name, tel);
+    if (sim.length) {
+      S.f._sim = sim;
+      return openSheet(`<div class="h2">“${esc(name)}” ga o'xshash mijoz bor</div><div class="tiny">Shu odam emasmi? Bir odamni ikki marta saqlasangiz, qarzlari ikkiga bo'linib ketadi.</div>
+      <div class="col">${sim.map((c, i) => `<button class="item" onclick="pickSimilar(${i})"><div class="logo" style="width:34px;height:34px;border-radius:11px;font-size:12px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : 'raqamsiz'}</div></div><span class="pill">Shu</span></button>`).join('')}</div>
+      <button class="btn ghost" onclick="closeSheet();addNewClient(${canSkip ? 'true' : 'false'},true)">Yo'q, yangi mijoz qo'shish</button>`);
+    }
+  }
   S.f.client = same || { name, tel, noSave: !!canSkip && S.f.saveClient === false };
   if (same) toast('Bu raqam ro\'yxatda bor: ' + same.name);
   S.f.newClient = false; render();
@@ -1548,7 +1581,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zd';
+const APP_VER = '12.13-zf';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2008,7 +2041,7 @@ SCREENS.ombor = function (p) {
   const brands = Array.from(new Set(all.map(o => o.brand))).filter(Boolean);
   const staleN = all.filter(o => ageDays(o) >= staleDays).length;
   const q = String(f.q || '').toLowerCase().trim(); const d = digits(q);
-  const own = isOwner(); if (!own) f.selOn = false; f.sel = f.sel || {};
+  const own = isOwner(); const canSel = own || can('sotish'); if (!canSel) f.selOn = false; f.sel = f.sel || {};
   const noFromN = own ? all.filter(o => !o.from).length : 0; if (!noFromN) f.nofrom = false;
   const list = all.filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) && (!f.nofrom || !o.from) &&
     (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0));
@@ -2016,15 +2049,19 @@ SCREENS.ombor = function (p) {
   return `${header('Ombor', list.length + ' dona' + (canCost() ? ' · ' + usd(total) : ''))}
   <input class="inp" placeholder="Qidirish: IMEI (3 raqam) yoki model" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
   <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button>${noFromN ? `<button class="chip ${f.nofrom ? 'on' : ''}" style="${f.nofrom ? '' : 'color:var(--bad)'}" onclick="S.f.nofrom=!S.f.nofrom;render()">Kimdan yo'q · ${noFromN}</button>` : ''}</div>
-  ${own && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1" onclick="S.f.selOn=true;render()">☑ Belgilab, kimdan olinganini yozish</button>`}</div>` : ''}
-  <div class="col" style="${f.selOn ? 'padding-bottom:90px' : ''}">${list.length ? list.map(o => {
+  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, o\'chirish' : ''})</button>`}</div>` : ''}
+  <div class="col" style="${f.selOn ? 'padding-bottom:130px' : ''}">${list.length ? list.map(o => {
     const age = ageDays(o); const old = age >= staleDays;
     const fromLine = own ? `<div class="m">Kimdan: ${o.from ? esc(o.from) : '<span style="color:var(--bad);font-weight:700">yozilmagan</span>'}</div>` : '';
     if (f.selOn) { const on = !!f.sel[o.r]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="omborSel(${o.r})"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · ${age} kun</div>${fromLine}</div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`; }
     return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
     <div class="col" style="gap:6px;align-items:flex-end">${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}${can('sotish') ? `<button class="badge b-sale" style="border:0;padding:6px 10px" onclick="startForm('sotdim',{imei:'${esc(o.imei)}'})">Sotish</button>` : ''}</div></div>`;
   }).join('') : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
-  ${f.selOn ? (() => { const n = Object.keys(f.sel).filter(k => f.sel[k]).length; return `<div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${n} ta tanlandi</div><button class="btn sm" style="flex:0 1 auto;width:auto;padding:0 18px" ${n ? '' : 'disabled'} onclick="omborKimdan()">Kimdan olingan →</button></div>`; })() : ''}
+  ${f.selOn ? (() => {
+    const n = omborPicked().length; const dis = n ? '' : 'disabled style="opacity:.45"';
+    const acts = [can('sotish') ? ['💵', 'Sotish', 'omborSell()'] : null, ['📤', 'Ulashish', 'omborShare()'], own ? ['👤', 'Kimdan', 'omborKimdan()'] : null, own ? ['🏷️', 'Narx', 'omborNarx()'] : null, own ? ['🗑️', 'O\'chirish', 'omborDel()'] : null].filter(Boolean);
+    return `<div class="card col" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:8px;padding:12px"><div class="h2" style="font-size:15px">${n} ta tanlandi</div><div style="display:grid;grid-template-columns:repeat(${acts.length},1fr);gap:6px">${acts.map(a => `<button class="pill" ${dis} style="flex-direction:column;gap:2px;padding:8px 2px;min-height:58px;font-size:12px;display:flex;align-items:center;justify-content:center" onclick="${a[2]}"><span style="font-size:18px">${a[0]}</span>${a[1]}</button>`).join('')}</div></div>`;
+  })() : ''}
   ${!canCost() ? '<div class="tiny">Tannarx ko\'rsatilmaydi — buni ustoz ruxsat berganda ko\'rasiz.</div>' : ''}`;
 };
 
@@ -2034,10 +2071,70 @@ function omborSelAll() {
   const list = stock().filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) && (!f.nofrom || !o.from) && (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0));
   const all = list.every(o => f.sel[o.r]); list.forEach(o => { f.sel[o.r] = !all; }); render();
 }
+const omborPicked = () => stock().filter(o => o.r && S.f.sel && S.f.sel[o.r]);
 function omborKimdan() {
-  const f = S.f; const rows = stock().filter(o => f.sel[o.r] && o.r).map(o => ({ r: o.r, t: o.t }));
+  const rows = omborPicked().map(o => ({ r: o.r, t: o.t }));
   if (!rows.length) return toast('Telefon belgilang', true);
   go('kimdan', { rows });
+}
+// Belgilanganlarni bitta mijozga sotish (savatga)
+function omborSell() {
+  const l = omborPicked(); if (!l.length) return toast('Telefon belgilang', true);
+  if (l.length > 100) return toast('Bitta sotuvda 100 tadan ko\'p bo\'lmaydi', true);
+  startForm('sotdim', { imeis: l.map(o => o.imei) });
+}
+// Ro'yxatni Telegram orqali yuborish (mijozga yoki boshqa do'konga)
+function omborShareText(withPrice) {
+  const l = omborPicked();
+  return ['📱 Telefonlar (' + l.length + ' ta):', ''].concat(l.map((o, i) => (i + 1) + '. ' + o.brand + ' ' + o.model + (specStr(o) ? ' · ' + specStr(o) : '') + ' · ' + (o.cond || '') + (withPrice && o.price != null ? ' — ' + money(o.price, o.cur) : ''))).concat(['', S.d.settings.shopName + (S.d.settings.sellerTel ? ' · +998 ' + telPretty(S.d.settings.sellerTel) : '')]).join('\n');
+}
+function omborShare() {
+  const n = omborPicked().length; if (!n) return toast('Telefon belgilang', true);
+  openSheet(`<div class="h2">Ro'yxatni yuborish · ${n} ta</div>
+  <div class="tiny">Telegramda kimga yuborishni o'zingiz tanlaysiz: mijozga yoki boshqa do'konga.</div>
+  <div class="card" style="white-space:pre-wrap;font-size:13px;max-height:220px;overflow:auto">${esc(omborShareText(false))}</div>
+  <button class="btn gold" onclick="shareText(omborShareText(false))">Telegram orqali yuborish</button>
+  ${canCost() ? `<button class="btn ghost" onclick="shareText(omborShareText(true))">Olingan narxi bilan yuborish</button>` : ''}
+  <button class="btn ghost" onclick="copyText(uz(omborShareText(false)))">Nusxalash</button>`);
+}
+function shareText(t) { const u = 'https://t.me/share/url?url=' + encodeURIComponent(uz(t)); closeSheet(); if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u); }
+// Narxni o'zgartirish (faqat egasi)
+function omborNarx() { const rows = omborPicked().map(o => ({ r: o.r, t: o.t })); if (!rows.length) return toast('Telefon belgilang', true); go('narxlar', { rows }); }
+const priceIn = (v, c) => v == null || v === '' ? '' : c === 'USD' ? usd(v).replace('$', '') : fmt(v);
+SCREENS.narxlar = function (p) {
+  const f = S.f; const rows = kimdanRows(p);
+  if (!f.np) { f.np = {}; f.nc = {}; rows.forEach(o => { f.np[o.r] = priceIn(o.price, o.cur); f.nc[o.r] = o.cur === 'SUM' ? 'SUM' : 'USD'; }); }
+  return `${header('Olingan narxini o\'zgartirish', rows.length + ' ta telefon')}
+  <div class="col">${rows.map(o => `<div class="card col" style="gap:8px"><div><div class="h2" style="font-size:14px">${esc(o.brand + ' ' + o.model)}</div><div class="tiny">IMEI …${esc(o.imei.slice(-5))}${specStr(o) ? ' · ' + esc(specStr(o)) : ''} · hozir ${o.price != null ? money(o.price, o.cur) : '—'}</div></div>
+    <div class="row" style="gap:8px"><input class="inp grow" inputmode="decimal" placeholder="${f.nc[o.r] === 'USD' ? '$' : 'so\'m'}" value="${esc(f.np[o.r] || '')}" oninput="fmtMoneyInput(this);S.f.np[${o.r}]=this.value"><div class="seg mini"><button class="${f.nc[o.r] === 'USD' ? 'on' : ''}" onclick="S.f.nc[${o.r}]='USD';render()">$</button><button class="${f.nc[o.r] === 'SUM' ? 'on' : ''}" onclick="S.f.nc[${o.r}]='SUM';render()">so'm</button></div></div></div>`).join('')}</div>
+  <button class="btn" ${f.busy ? 'disabled' : ''} onclick="saveNarxlar()">${f.busy ? esc(f.busy) : 'Saqlash'}</button>`;
+};
+async function saveNarxlar() {
+  const f = S.f; if (f.busy) return; const rows = kimdanRows(par());
+  const ch = rows.filter(o => numVal(f.np[o.r]) !== Number(o.price) || f.nc[o.r] !== o.cur);
+  for (const o of ch) { const v = numVal(f.np[o.r]); if (!v) return toast(o.model + ': narxni kiriting', true); const w = curWarn(v, f.nc[o.r], true); if (w) return toast(o.model + ': ' + w, true); }
+  if (!ch.length) { toast('O\'zgarish yo\'q'); return back(); }
+  try {
+    let n = 0;
+    for (const o of ch) { f.busy = 'Saqlanyapti… ' + (n + 1) + '/' + ch.length; render(); await call('editRecord', { kind: 'olingan', r: o.r, t: o.t, data: { price: numVal(f.np[o.r]), cur: f.nc[o.r] } }, true); o.price = numVal(f.np[o.r]); o.cur = f.nc[o.r]; n++; }
+    f.busy = ''; haptic('success'); toast(n + ' ta telefon narxi yangilandi ✅'); bgReload();
+    S.stack = ['home', 'ombor']; S.params = [{}, {}]; S.f = {}; render();
+  } catch (e) { f.busy = ''; render(); toast((e && e.error) || 'Xatolik', true); bgReload(); }
+}
+// Belgilanganlarni o'chirish (faqat egasi; O'zgarishlar tarixidan tiklanadi)
+function omborDel() {
+  const l = omborPicked(); if (!l.length) return toast('Telefon belgilang', true);
+  openSheet(`<div class="h2">${l.length} ta telefonni o'chirasizmi?</div>
+  <div class="tiny">${l.slice(0, 8).map(o => esc(o.brand + ' ' + o.model + ' · IMEI …' + o.imei.slice(-4))).join('<br>')}${l.length > 8 ? '<br>… va yana ' + (l.length - 8) + ' ta' : ''}</div>
+  <div class="tiny">Xato o'chirilsa, Sozlamalar → O'zgarishlar tarixida “Hammasini tiklash” bilan birdaniga qaytariladi.</div>
+  <button class="btn" style="background:var(--bad);color:#fff" onclick="omborDelGo()">Ha, ${l.length} tasini o'chirish</button><button class="btn ghost" onclick="closeSheet()">Bekor</button>`);
+}
+async function omborDelGo() {
+  const l = omborPicked(); closeSheet(); let n = 0;
+  try { for (const o of l) { toast('O\'chirilyapti… ' + (n + 1) + '/' + l.length); await call('delRecord', { kind: 'olingan', r: o.r, t: o.t }, true); n++; } }
+  catch (e) { toast((e && e.error) || 'Xatolik', true); }
+  if (n) { haptic('success'); toast(n + ' ta telefon o\'chirildi'); }
+  S.f.sel = {}; S.f.selOn = false; await reload(true).catch(() => {}); render();
 }
 // Bir nechta telefonga "Kimdan olingan"ni birdaniga yozish (faqat egasi)
 const kimdanRows = (p) => (p.rows || []).map(k => S.d.olingan.find(o => o.r === k.r && o.t === k.t)).filter(Boolean);
