@@ -654,6 +654,7 @@ function recMenu(kind, r, t, noHist) {
   openSheet(`<div class="row"><span class="badge b-gray">${REC_NAME[kind]}</span><div class="grow"><div class="h2">${esc(L[0])}</div><div class="tiny">${esc(L[1])}</div></div><div class="h2">${esc(L[2])}</div></div>
     <div class="tiny">${dmy(x.t)}${hm(x.t) !== '00:00' ? ' ' + hm(x.t) : ''}${x.rate ? ' · kurs ' + fmt(x.rate) : ''}</div>
     ${x.imei && !noHist ? `<button class="btn ghost" onclick="closeSheet();go('tarix',{imei:'${esc(x.imei)}'})">Telefon tarixi</button>` : ''}
+    ${['sotilgan', 'olingan', 'nasiya', 'qarz'].indexOf(kind) >= 0 ? `<button class="btn" onclick="recReceipt('${kind}',${r},${t})">🧾 Chekni ko'rish / botga yuborish</button>` : ''}
     <button class="btn gold" onclick="recEditSheet('${kind}',${r},${t})">✎ Tahrirlash</button>
     ${sold ? '<div class="tiny">Bu telefon sotilgan. Xaridni o\'chirish uchun avval uning sotuvini o\'chiring.</div>' : `<button class="btn red" onclick="recDel('${kind}',${r},${t})">O'chirish</button>`}
     ${kind === 'sotilgan' ? '<div class="tiny">Sotuv o\'chirilsa, telefon omborga qaytadi. Nasiyaga sotilgan bo\'lsa, uning qarzi ham o\'chadi.</div>' : ''}
@@ -1036,7 +1037,7 @@ SCREENS.chek = function (p) {
   <div class="tiny" style="text-align:center;font-weight:700">Xaridingiz uchun rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Mijozni botga ulash (QR / havola)</button>` : ''}
-  <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o'zimga)</button>
+  <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
   ${p.again ? '' : `<button class="btn" onclick="tab('home')">Tayyor</button>`}
   <div class="tiny" style="text-align:center">${p.again ? 'Chekni istalgan payt shu yerdan qayta ochasiz: Telefon tarixi → Sotildi → Chek. ' : 'Keyin ham topasiz: Telefon tarixi (🔍) → Sotildi → Chek. '}Mijoz botga /start bosib raqamini yuborgan bo'lsa, bot chekni unga o'zi yuboradi. Aks holda chek sizga keladi — uni mijozga forward qilasiz.</div>`;
 };
@@ -1063,6 +1064,111 @@ function openReceipt(i) {
   par().imei = S.f.imei;
   go('chek', { rc: receiptFrom(s), again: true });
 }
+/** Xarid (olish) cheki qatorlari: kimdan olindi, telefonlar, jami */
+function olishLines(rc) {
+  const l = [], kr = rc.rate || 0, oc = rc.cur === 'USD' ? 'SUM' : 'USD';
+  if (rc.client) l.push(['Kimdan', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
+  rc.items.forEach((x, i) => {
+    l.push([((rc.off || 0) + i + 1) + '. ' + (x.brand + ' ' + x.model).trim(), money(x.price, rc.cur)]);
+    const sp = [x.mem, x.batt ? x.batt + '%' : '', x.cond].filter(Boolean).join(' · ');
+    l.push(['    IMEI ' + imeiPretty(x.imei), sp]);
+  });
+  if (rc.pages && rc.page < rc.pages) return l;
+  if ((rc.nItems || rc.items.length) > 1) l.push(['Telefonlar soni', (rc.nItems || rc.items.length) + ' ta']);
+  if (kr) { l.push([oc === 'USD' ? 'Dollarda' : 'So\'mda', '≈ ' + money(curConv(rc.price, rc.cur, oc, kr), oc)]); l.push(['', 'kurs $1 = ' + fmt(kr) + ' so\'m', 'sub']); }
+  return l;
+}
+const rcTitle = (rc) => rc.kind === 'tolov' ? 'To\'lov cheki' : rc.kind === 'olish' ? 'Xarid cheki' : rc.kind === 'harakat' ? (rc.book === 'qarz' ? 'Qarz cheki' : 'Nasiya cheki') : 'Sotuv cheki';
+SCREENS.ochek = function (p) {
+  const rc = p.rc; const st = S.d.settings;
+  return `${p.again ? header('Xarid cheki', dmy(rc.t) + ' · ' + hm(rc.t)) : `<div class="center" style="min-height:0;gap:6px;padding-top:10px"><div class="logo" style="width:56px;height:56px;background:var(--ok-bg);color:var(--ok);font-size:26px">✓</div><div class="h1">Omborga qo'shildi</div><div class="sub">${rc.items.length > 1 ? rc.items.length + ' ta telefon · ' : ''}Jadvalga yozildi · ${hm(rc.t)}</div></div>`}
+  <div class="receipt"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(st.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">Xarid cheki № ${String(rc.no).padStart(4, '0')} · ${dmy(rc.t)}</div>
+  <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
+  ${receiptLines(rc).map(l => l[2] === 'sub' ? `<div class="kv" style="margin-top:-6px"><span></span><span class="tiny" style="font-weight:600">${esc(l[1])}</span></div>` : `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
+  <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
+  <div class="kv" style="font-size:17px"><span style="font-weight:800">To'landi</span><span style="font-weight:800">${money(rc.price, rc.cur)}</span></div>
+  ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine().replace('Sotuvchi:', 'Oluvchi:'))}</div>` : ''}
+  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
+  ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali sotuvchiga yuborish</button>` : ''}
+  ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Uni botga ulash (QR / havola)</button>` : ''}
+  <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
+  <button class="btn" onclick="${p.again ? 'back()' : 'tab(\'home\')'}">${p.again ? 'Yopish' : 'Tayyor'}</button>`;
+};
+/** Nasiya / Qarzlarim harakati cheki */
+const MV = {
+  'Qarzga oldi': { s: 1, t: 'Qarzga berildi' }, 'Qarzini berdi': { s: -1, t: 'To\'landi' }, 'Qaytim berildi': { s: 1, t: 'Qaytim berildi' },
+  'Qarz oldim': { s: 1, t: 'Qarz olindi' }, 'Qarzni qaytardim': { s: -1, t: 'Qaytarildi' }
+};
+function mvMoves(book) { return book === 'qarz' ? ((S.d.qarzlarim && S.d.qarzlarim.moves) || null) : ((S.d.nasiya && S.d.nasiya.moves) || null); }
+/** Shaxsning shu daftardagi qoldig'i (birinchi qarz valyutasida) t vaqtdan oldin */
+function mvDebt(book, id, t, cur) {
+  const all = mvMoves(book); if (!all || !id) return null;
+  const mv = all.filter(m => m.id === id && m.t);
+  const first = mv.filter(m => m.amal === (book === 'qarz' ? 'Qarz oldim' : 'Qarzga oldi')).sort((a, b) => a.t - b.t)[0];
+  const base = first ? first.cur : cur;
+  const rateAt = (tt) => { let v = 0; (S.d.rates || []).forEach(r => { if (r.t <= tt) v = r.v; }); return v; };
+  let prev = 0; mv.filter(m => m.t < t - 1500).forEach(m => { const k = rateAt(m.t); const a = m.cur === base ? Number(m.sum) || 0 : curConv(Number(m.sum) || 0, m.cur, base, k); prev += (MV[m.amal] ? MV[m.amal].s : 0) * a; });
+  return { base, prev: base === 'USD' ? Math.round(prev * 100) / 100 : Math.round(prev) };
+}
+function mvRc(book, x) {
+  const cl = (S.d.clients || []).find(c => x.id && c.id === x.id) || {};
+  const d = mvDebt(book, x.id, x.t, x.cur);
+  let kr = x.rate || 0; if (!kr) (S.d.rates || []).forEach(q => { if (q.t <= x.t) kr = q.v; });
+  const rc = { kind: 'harakat', book, amal: x.amal, no: x.r ? x.r - 2 : 0, t: x.t, client: cl.name || String(x.label || '').split(' · ')[0], tel: cl.tel || '', cid: x.id, price: Number(x.sum) || 0, cur: x.cur, kurs: kr, due: x.due || '', note: x.note || '' };
+  if (d) { const k = rc.kurs; const add = (MV[x.amal] ? MV[x.amal].s : 0) * (x.cur === d.base ? rc.price : curConv(rc.price, x.cur, d.base, k)); rc.base = d.base; rc.prev = d.prev; rc.rest = d.base === 'USD' ? Math.round((d.prev + add) * 100) / 100 : Math.round(d.prev + add); }
+  return rc;
+}
+function harakatLines(rc) {
+  const l = [], kr = rc.kurs || 0, oc = (c) => c === 'USD' ? 'SUM' : 'USD', q = rc.book === 'qarz';
+  const eq = (v, c) => kr ? '≈ ' + money(curConv(Math.abs(v), c, oc(c), kr), oc(c)) : '';
+  const party = q ? (MV[rc.amal] && MV[rc.amal].s < 0 ? 'Kimga' : 'Kimdan') : 'Mijoz';
+  if (rc.client) l.push([party, rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
+  if (rc.base && rc.prev) { l.push([q ? 'Oldingi qarzim' : 'Oldingi qarzi', money(Math.abs(rc.prev), rc.base)]); if (kr) l.push(['', eq(rc.prev, rc.base), 'sub']); }
+  l.push([(MV[rc.amal] || {}).t || rc.amal, money(rc.price, rc.cur)]); if (kr) l.push(['', eq(rc.price, rc.cur), 'sub']);
+  if (rc.base) {
+    if (rc.rest > 0) { l.push([q ? 'QOLGAN QARZIM' : 'UMUMIY QARZI', money(rc.rest, rc.base), 'big']); if (kr) l.push(['', eq(rc.rest, rc.base), 'sub']); }
+    else if (rc.rest < 0) l.push([q ? 'Ortiqcha qaytarildi' : 'Ortiqcha to\'landi', money(-rc.rest, rc.base), 'big']);
+    else l.push(['Qarz', 'to\'liq yopildi ✅', 'big']);
+  }
+  if (rc.due && rc.rest > 0) l.push([q ? 'Qaytarish muddati' : 'To\'lov muddati', dmy(rc.due)]);
+  if (rc.note) l.push(['Izoh', String(rc.note).length > 34 ? String(rc.note).slice(0, 33) + '…' : rc.note]);
+  if (kr) l.push(['', 'kurs $1 = ' + fmt(kr) + ' so\'m', 'sub']);
+  return l;
+}
+SCREENS.mchek = function (p) {
+  const rc = p.rc; const st = S.d.settings; const q = rc.book === 'qarz';
+  const sendTxt = q ? 'Telegram orqali unga yuborish' : 'Telegram orqali mijozga yuborish';
+  return `${p.again ? header(rcTitle(rc), dmy(rc.t) + ' · ' + hm(rc.t)) : `<div class="center" style="min-height:0;gap:6px;padding-top:10px"><div class="logo" style="width:56px;height:56px;background:var(--ok-bg);color:var(--ok);font-size:26px">✓</div><div class="h1">Saqlandi</div><div class="sub">Jadvalga yozildi · ${hm(rc.t)}</div></div>`}
+  ${receiptBox(rc)}
+  ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">${sendTxt}</button>` : ''}
+  ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Botga ulash (QR / havola)</button>` : ''}
+  <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
+  <button class="btn" onclick="${p.again ? 'back()' : 'tab(\'home\')'}">${p.again ? 'Yopish' : 'Tayyor'}</button>`;
+};
+/** Chek qutisi (ekranda) — receiptLines asosida */
+function receiptBox(rc) {
+  const st = S.d.settings; const sl = rc.kind === 'olish' ? sellerLine().replace('Sotuvchi:', 'Oluvchi:') : sellerLine();
+  const tot = rc.kind === 'harakat' ? ((MV[rc.amal] || {}).t || rc.amal) : rc.kind === 'tolov' || rc.kind === 'olish' ? 'To\'landi' : 'Jami';
+  return `<div class="receipt"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(st.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">${rcTitle(rc)} № ${String(rc.no).padStart(4, '0')} · ${dmy(rc.t)} ${hm(rc.t)}</div>
+  <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
+  ${receiptLines(rc).map(l => l[2] === 'big' ? `<div class="kv" style="font-size:17px;color:#9A3F28"><span style="font-weight:800;color:#9A3F28">${esc(l[0])}</span><span style="font-weight:800;color:#9A3F28">${esc(l[1])}</span></div>` : l[2] === 'sub' ? `<div class="kv" style="margin-top:-6px"><span></span><span class="tiny" style="font-weight:600">${esc(l[1])}</span></div>` : `<div class="kv"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}
+  <div style="border-top:1px dashed var(--line2);margin:4px 0"></div>
+  <div class="kv" style="font-size:17px"><span style="font-weight:800">${tot}</span><span style="font-weight:800">${money(rc.price, rc.cur)}</span></div>
+  ${sl ? `<div class="tiny" style="text-align:center">${esc(sl)}</div>` : ''}
+  <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>`;
+}
+/** Yozuvdan chekni qayta ochish */
+function recReceipt(kind, r, t) {
+  const x = recFind(kind, r, t); if (!x) return toast('Yozuv topilmadi', true);
+  closeSheet();
+  if (kind === 'sotilgan') return go('chek', { rc: receiptFrom(x), again: true });
+  if (kind === 'olingan') {
+    const grp = S.d.olingan.filter(o => o.t === x.t && (o.from || '') === (x.from || '')).sort((a, b) => (a.r || 0) - (b.r || 0));
+    const first = grp[0] || x;
+    return go('ochek', { again: true, rc: { kind: 'olish', no: first.r ? first.r - 2 : 0, t: x.t, client: x.from || '', tel: x.tel || '', cur: x.cur, rate: x.rate, price: grp.reduce((a, o) => a + (Number(o.price) || 0), 0), items: grp.map(o => ({ brand: o.brand, model: o.model, imei: o.imei, mem: o.mem, batt: o.batt, cond: o.cond, price: o.price })) } });
+  }
+  if (kind === 'nasiya' || kind === 'qarz') return go('mchek', { rc: mvRc(kind, x), again: true });
+}
 /** To'lov cheki qatorlari */
 function tolovLines(rc) {
   const l = [], kr = rc.kurs || 0, oc = (c) => c === 'USD' ? 'SUM' : 'USD';
@@ -1086,7 +1192,7 @@ SCREENS.tchek = function (p) {
   <div class="tiny" style="text-align:center;font-weight:700">Rahmat!</div><div class="tiny" style="text-align:center;margin-top:6px;opacity:.7"><a onclick="openBrand()" style="color:inherit;text-decoration:none">${brandWord()} orqali · @${BRAND_BOT}</a></div></div>
   ${rc.tel ? `<button class="btn gold" onclick="sendReceipt(true)">Telegram orqali mijozga yuborish</button>` : ''}
   ${rc.tel && !onBot(rc.tel) && isOwner() ? `<button class="btn ghost" onclick="inviteSheet(${esc(JSON.stringify(rc.client || ''))}, '${esc(rc.tel)}')">🤖 Mijozni botga ulash (QR / havola)</button>` : ''}
-  <button class="btn ghost" onclick="sendReceipt(false)">Rasmni saqlash (botda o'zimga)</button>
+  <button class="btn ghost" onclick="sendReceipt(false)">📥 O'zimning botimga saqlash</button>
   <button class="btn" onclick="tab('home')">Tayyor</button>`;
 };
 /** To'lovdan oldin chek ma'lumotini tayyorlash */
@@ -1118,6 +1224,8 @@ function clientDebt(rc) {
 }
 function receiptLines(rc) {
   if (rc.kind === 'tolov') return tolovLines(rc);
+  if (rc.kind === 'olish') return olishLines(rc);
+  if (rc.kind === 'harakat') return harakatLines(rc);
   const l = [];
   if (rc.items && rc.items.length > 1) {
     if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
@@ -1173,26 +1281,26 @@ function sellerLine() {
   return parts.length ? 'Sotuvchi: ' + parts.join(' · ') : '';
 }
 function receiptPng(rc) {
-  const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const last = !rc.pages || rc.page === rc.pages; const w = rc.kind === 'tolov' || !last ? null : warranty(rc); const wd = w ? 1 : 0;
-  const sl = sellerLine();
+  const st = S.d.settings; const W = 720; const lines = receiptLines(rc); const last = !rc.pages || rc.page === rc.pages; const w = rc.kind === 'tolov' || rc.kind === 'olish' || rc.kind === 'harakat' || !last ? null : warranty(rc); const wd = w ? 1 : 0;
+  const sl = rc.kind === 'olish' ? sellerLine().replace('Sotuvchi:', 'Oluvchi:') : sellerLine();
   const H = 400 + lines.reduce((a, l) => a + (l[2] === 'sub' ? 34 : l[2] === 'big' ? 60 : 52), 0) + (wd ? 50 : 0) + (sl ? 44 : 0);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const _ft = x.fillText.bind(x); x.fillText = (t, a, b) => _ft(uz(t), a, b);
   x.fillStyle = '#F5F2EC'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#FFFFFF'; x.fillRect(30, 30, W - 60, H - 60);
   x.fillStyle = '#1C1A17'; x.fillRect(30, 30, W - 60, 110);
   x.textAlign = 'center'; x.fillStyle = '#D9A93E'; x.font = '800 38px Manrope, sans-serif'; x.fillText(st.shopName.toUpperCase(), W / 2, 92);
-  x.fillStyle = '#B5AC9C'; x.font = '500 22px Manrope, sans-serif'; x.fillText((rc.kind === 'tolov' ? 'To\'lov cheki № ' : 'Sotuv cheki № ') + String(rc.no).padStart(4, '0') + (rc.pages ? ' (' + rc.page + '/' + rc.pages + ')' : '') + ' · ' + dmy(rc.t) + ' ' + hm(rc.t), W / 2, 126);
+  x.fillStyle = '#B5AC9C'; x.font = '500 22px Manrope, sans-serif'; x.fillText(rcTitle(rc) + ' № ' + String(rc.no).padStart(4, '0') + (rc.pages ? ' (' + rc.page + '/' + rc.pages + ')' : '') + ' · ' + dmy(rc.t) + ' ' + hm(rc.t), W / 2, 126);
   let y = 200; x.textAlign = 'left';
   lines.forEach(l => {
     if (l[2] === 'sub') { y -= 16; x.textAlign = 'right'; x.fillStyle = '#6B655C'; x.font = '600 20px Manrope, sans-serif'; x.fillText(l[1], W - 70, y); x.textAlign = 'left'; y += 50; return; }
     const big = l[2] === 'big'; if (big) y += 8;
     x.fillStyle = big ? '#9A3F28' : '#6B655C'; x.font = (big ? '800 27px' : '500 24px') + ' Manrope, sans-serif'; x.fillText(l[0], 70, y); x.textAlign = 'right'; x.fillStyle = big ? '#9A3F28' : '#1C1A17'; x.font = (big ? '800 28px' : '700 24px') + ' Manrope, sans-serif'; x.fillText(l[1], W - 70, y); x.textAlign = 'left'; y += 52; });
   x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 20); x.lineTo(W - 70, y - 20); x.stroke(); x.setLineDash([]);
-  y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; if (last) { x.fillText(rc.kind === 'tolov' ? 'To\'landi' : 'Jami', 70, y); x.textAlign = 'right'; x.fillText(money(rc.price, rc.cur), W - 70, y); } else { x.font = '700 24px Manrope, sans-serif'; x.fillStyle = '#6B655C'; x.textAlign = 'center'; x.fillText('Davomi ' + (rc.page + 1) + '/' + rc.pages + '-rasmda →', W / 2, y); }
+  y += 24; x.fillStyle = '#1C1A17'; x.font = '800 32px Manrope, sans-serif'; if (last) { x.fillText(rc.kind === 'harakat' ? ((MV[rc.amal] || {}).t || rc.amal) : rc.kind === 'tolov' || rc.kind === 'olish' ? 'To\'landi' : 'Jami', 70, y); x.textAlign = 'right'; x.fillText(money(rc.price, rc.cur), W - 70, y); } else { x.font = '700 24px Manrope, sans-serif'; x.fillStyle = '#6B655C'; x.textAlign = 'center'; x.fillText('Davomi ' + (rc.page + 1) + '/' + rc.pages + '-rasmda →', W / 2, y); }
   x.textAlign = 'center'; y += 60;
   if (wd) { x.fillStyle = '#4A6B3A'; x.font = '700 22px Manrope, sans-serif'; x.fillText(w.line, W / 2, y); y += 44; }
   if (sl) { x.fillStyle = '#1C1A17'; x.font = '600 22px Manrope, sans-serif'; x.fillText(sl, W / 2, y); y += 44; }
-  x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText(rc.kind === 'tolov' ? 'Rahmat!' : 'Xaridingiz uchun rahmat!', W / 2, y);
+  x.fillStyle = '#6B655C'; x.font = '700 22px Manrope, sans-serif'; x.fillText(rc.kind === 'tolov' || rc.kind === 'olish' || rc.kind === 'harakat' ? 'Rahmat!' : 'Xaridingiz uchun rahmat!', W / 2, y);
   y += 40; x.font = '600 19px Manrope, sans-serif'; { const parts = [['Dök', '#9A9284'], ['On', '#2f9e5e'], ['dor orqali · t.me/' + BRAND_BOT, '#9A9284']]; const tw = parts.reduce((a, q) => a + x.measureText(q[0]).width, 0); let px = W / 2 - tw / 2; x.textAlign = 'left'; parts.forEach(q => { x.fillStyle = q[1]; _ft(q[0], px, y); px += x.measureText(q[0]).width; }); x.textAlign = 'center'; }
   return c.toDataURL('image/png');
 }
@@ -1207,7 +1315,7 @@ async function sendReceipt(toClient) {
   const rc = par().rc;
   try {
     let r; const pages = receiptPages(rc);
-    for (const pg of pages) r = await call('sendReceipt', { png: receiptPng(pg), no: String(rc.no).padStart(4, '0') + (pg.pages ? ' (' + pg.page + '/' + pg.pages + ')' : ''), tel: rc.tel, toClient, kind: rc.kind || '' });
+    for (const pg of pages) r = await call('sendReceipt', { png: receiptPng(pg), no: String(rc.no).padStart(4, '0') + (pg.pages ? ' (' + pg.page + '/' + pg.pages + ')' : ''), tel: rc.tel, toClient, kind: rc.kind === 'harakat' ? rc.book : (rc.kind || '') });
     if (r.sentTo === 'client') toast('Chek mijozga yuborildi ✅');
     else toast(toClient ? 'Mijoz botga ulanmagan — chek sizga yuborildi, uni mijozga forward qiling' : 'Chek botda sizga yuborildi');
   } catch (e) { toast(e.error, true); }
@@ -1401,7 +1509,12 @@ async function saveBuy() {
     const r = await call('buy', p);
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : (list.length > 1 ? list.length + ' ta telefon omborga qo\'shildi ✅' : 'Omborga qo\'shildi ✅'));
     if (!r.pending) list.forEach(c => S.d.olingan.push({ t: Date.now(), brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, from: base.from, cur: base.cur, price: canCost() ? c.price : undefined, cond: c.cond, status: 'Ombor' }));
-    clearDraft('oldim'); bgReload(); tab('home');
+    clearDraft('oldim'); bgReload();
+    if (!r.pending && r.row) {
+      const rc = { kind: 'olish', no: r.row - 2, t: Date.now(), client: base.from, tel: base.tel, cur: base.cur, price: r.sum || list.reduce((a, c) => a + c.price, 0), rate: formCtx().rate, items: list };
+      S.stack = ['home', 'ochek']; S.params = [{}, { rc }]; S.f = {}; render(); window.scrollTo(0, 0); haptic('success'); return;
+    }
+    tab('home');
   } catch (e) {
     if (e.code === 'REBUY' && list.length === 1) { S.f.rebuy = false; updImei(); }
     toast(e.error, true);
@@ -1423,7 +1536,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-y';
+const APP_VER = '12.13-z';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -1698,6 +1811,13 @@ async function saveMove(kind) {
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Saqlandi ✅');
     const trc = kind === 'nasiya' && !r.pending && f.amal === 'Qarzini berdi' ? tolovRc(f, sum) : null;
     if (trc) { trc.t = Date.now(); clearDraft(cur()); bgReload(); S.stack = ['home', 'tchek']; S.params = [{}, { rc: trc }]; S.f = {}; render(); window.scrollTo(0, 0); haptic('success'); return; }
+    if (!r.pending && r.row) {
+      const c = f.client || {}; const rate = formCtx().rate;
+      const rc = mvRc(kind, { r: r.row, t: Date.now() + 60000, id: c.id, label: c.name, amal: f.amal, cur: f.cur, sum, rate, due: f.due ? new Date(f.due + 'T00:00:00+05:00').getTime() : '', note: f.note || '' });
+      rc.t = Date.now(); if (!rc.tel) rc.tel = c.tel || ''; if (!rc.client) rc.client = c.name || '';
+      clearDraft(cur()); bgReload(); S.stack = ['home', 'mchek']; S.params = [{}, { rc }]; S.f = {}; render(); window.scrollTo(0, 0); haptic('success');
+      return;
+    }
     const invite = kind === 'nasiya' && !r.pending ? f.client : null;
     clearDraft(cur()); bgReload(); back(); maybeInvite(invite);
   } catch (e) { toast(e.error, true); }
