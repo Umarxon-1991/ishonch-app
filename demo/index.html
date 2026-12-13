@@ -1636,7 +1636,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zh';
+const APP_VER = '12.13-zi';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2399,7 +2399,7 @@ SCREENS.mijozlar = function () {
   const row = (c) => {
     const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l);
     const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
-    return `<div class="item" role="button" tabindex="0" onclick="clientSheet('${esc(c.id)}')"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)} ${onBot(c.tel) ? BOT_OK : ''}</div><div class="m">ID ${esc(c.id || '—')}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
+    return `<div class="item" role="button" tabindex="0" onclick="go('mijoz',{id:'${esc(c.id)}'})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)} ${onBot(c.tel) ? BOT_OK : ''}</div><div class="m">ID ${esc(c.id || '—')}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
   };
   f.ms = f.ms || {};
   const mrow = (c) => { const on = !!f.ms[c.id]; const l = labelOf(c); const n = nas.find(s => s.label === l); return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="S.f.ms['${esc(c.id)}']=!S.f.ms['${esc(c.id)}'];render()"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : 'raqam yo\'q'} · ID ${esc(c.id || '—')}</div></div>${n && n.status === 'Qarzdor' ? `<span class="badge b-exp">${debtStr(n.usd, n.uzs)}</span>` : ''}</button>`; };
@@ -2409,7 +2409,7 @@ SCREENS.mijozlar = function () {
   ${f.mOn ? `<div class="card col" style="gap:4px;background:#FBF1E6"><div class="h2" style="font-size:14px">Bir odam ikki marta yozilganmi?</div><div class="tiny">Ikkalasini (yoki ko'prog'ini) belgilang, keyin “Birlashtirish”. Qarzlari, xarid va sotuvlari bitta mijozga o'tadi.</div><button class="pill" style="align-self:flex-start;margin-top:4px" onclick="S.f.mOn=false;S.f.ms={};render()">Bekor</button></div>` : `<button class="btn sm ghost" onclick="S.f.mOn=true;S.f.ms={};render()">🔗 Ikki marta yozilgan mijozni birlashtirish</button>`}
   <div class="col" style="${f.mOn ? 'padding-bottom:110px' : ''}">${list.length ? list.map(c => f.mOn ? mrow(c) : row(c)).join('') : '<div class="empty">Mijoz topilmadi</div>'}</div>
   ${f.mOn ? (() => { const n = Object.keys(f.ms || {}).filter(k => f.ms[k]).length; return `<div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${n} ta tanlandi</div><button class="btn sm" style="flex:0 1 auto;width:auto;padding:0 18px" ${n >= 2 ? '' : 'disabled'} onclick="mergeSheet()">🔗 Birlashtirish</button></div>`; })() : ''}
-  <div class="tiny">Mijozni bossangiz: ismi va raqamini tuzatish yoki o'chirish. Ism o'zgarsa ham nasiya va qarzlari saqlanadi.</div>`;
+  <div class="tiny">Mijozni bossangiz: u bilan bo'lgan hamma oldi-berdi (olingan, sotilgan telefonlar, nasiya, qarz). Ism o'zgarsa ham nasiya va qarzlari saqlanadi.</div>`;
 };
 // Mijozlarni birlashtirish (faqat egasi; qaytarib bo'lmaydi — tasdiq so'raladi)
 function mergeSel() { return S.d.clients.filter(c => S.f.ms && S.f.ms[c.id]); }
@@ -2469,6 +2469,42 @@ function shareOwner(link) {
   const u = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(uz(S.d.settings.shopName + ' ilovasiga do\'kon egasi sifatida qo\'shilish uchun havolani oching.'));
   if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u);
 }
+// ── Mijoz kartasi: u bilan bo'lgan hamma oldi-berdi ──
+function clientOps(c) {
+  const mine = (tel, name) => c.tel ? String(tel || '') === c.tel : (!tel && String(name || '').trim() === c.name);
+  const ops = [];
+  (S.d.olingan || []).forEach(o => { if (o.t && mine(o.tel, o.from)) ops.push({ k: 'olingan', g: 'ol', x: o, t: o.t, b: ['Oldik', 'b-buy'], ti: (o.brand + ' ' + o.model).trim(), m: [specStr(o), 'IMEI …' + String(o.imei).slice(-4), o.status === 'Sotildi' ? 'sotilgan' : 'omborda'].filter(Boolean).join(' · '), v: o.price != null ? money(o.price, o.cur) : '' }); });
+  (S.d.sotilgan || []).forEach(o => { if (o.t && mine(o.tel, o.to)) ops.push({ k: 'sotilgan', g: 'so', x: o, t: o.t, b: ['Sotdik', 'b-sale'], ti: (o.brand + ' ' + o.model).trim() || 'Telefon', m: 'IMEI …' + String(o.imei).slice(-4), v: money(o.price, o.cur) }); });
+  const NB = { 'Qarzga oldi': ['Nasiyaga', 'b-nas'], 'Qarzini berdi': ['To\'ladi', 'b-sale'], 'Qaytim berildi': ['Qaytim', 'b-gray'], 'Qarz oldim': ['Qarz oldik', 'b-exp'], 'Qarzni qaytardim': ['Qaytardik', 'b-gray'] };
+  ((S.d.nasiya && S.d.nasiya.moves) || []).forEach(m => { if (m.t && m.id === c.id) ops.push({ k: 'nasiya', g: 'na', x: m, t: m.t, b: NB[m.amal] || [m.amal, 'b-gray'], ti: m.amal, m: [m.due && m.amal === 'Qarzga oldi' ? 'muddat ' + dmy(m.due) : '', m.note].filter(Boolean).join(' · '), v: money(m.sum, m.cur) }); });
+  ((S.d.qarzlarim && S.d.qarzlarim.moves) || []).forEach(m => { if (m.t && m.id === c.id) ops.push({ k: 'qarz', g: 'qa', x: m, t: m.t, b: NB[m.amal] || [m.amal, 'b-gray'], ti: m.amal, m: m.note || '', v: money(m.sum, m.cur) }); });
+  return ops.sort((a, b) => b.t - a.t);
+}
+SCREENS.mijoz = function (p) {
+  const c = clientById(p.id); if (!c) return `${header('Mijoz')}<div class="empty">Mijoz topilmadi</div>`;
+  if (!S.debtsLoaded) loadDebts();
+  const f = S.f; f.g = f.g || ''; f.lim = f.lim || 60;
+  const ops = clientOps(c); const cnt = (g) => ops.filter(o => o.g === g).length;
+  const l = labelOf(c); const n = ((S.d.nasiya && S.d.nasiya.summary) || []).find(s => s.label === l); const q = ((S.d.qarzlarim && S.d.qarzlarim.summary) || []).find(s => s.label === l);
+  const sumBy = (g) => { const a = { USD: 0, SUM: 0 }; ops.filter(o => o.g === g && o.x.price != null).forEach(o => { a[o.x.cur === 'USD' ? 'USD' : 'SUM'] += Number(o.x.price) || 0; }); return debtStr(Math.round(a.USD * 100) / 100, a.SUM); };
+  const owe = n && n.status === 'Qarzdor', ours = q && q.status === 'Qarzdorman';
+  const tabs = [['', 'Hammasi', ops.length], ['ol', 'Oldik', cnt('ol')], ['so', 'Sotdik', cnt('so')], ['na', 'Nasiya', cnt('na')], ['qa', 'Qarzim', cnt('qa')]].filter(t => !t[0] || t[2]);
+  const list = ops.filter(o => !f.g || o.g === f.g); let lastDay = '';
+  const rows = list.slice(0, f.lim).map(o => { const d = dk(o.t); const hd = d !== lastDay ? `<div class="tiny" style="font-weight:800;margin:8px 2px 0">${d === today() ? 'Bugun' : dmy(o.t)}</div>` : ''; lastDay = d;
+    return hd + `<div class="item" ${recClick(o.k, o.x)}><span class="badge ${o.b[1]}" style="flex:0 0 auto">${esc(o.b[0])}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.ti)}</div>${o.m ? `<div class="m">${esc(o.m)}</div>` : ''}<div class="m">${hm(o.t)}</div></div><div class="s">${o.v}</div></div>`; }).join('');
+  return `${header(c.name, c.tel ? telPretty(c.tel) : 'raqam yo\'q', isOwner() ? `<button class="pill" onclick="clientSheet('${esc(c.id)}')">✏️ Tahrir</button>` : '')}
+  <div class="card col" style="gap:6px">
+    ${c.tel ? telLink(c.name, c.tel) : ''}
+    <div class="row between"><span class="tiny">Bizga qarzi (nasiya)</span><b style="color:${owe ? 'var(--bad)' : 'var(--mut)'}">${owe ? debtStr(n.usd, n.uzs) : 'yo\'q'}</b></div>
+    ${q ? `<div class="row between"><span class="tiny">Bizning qarzimiz</span><b style="color:${ours ? 'var(--warn)' : 'var(--mut)'}">${ours ? money(q.qoldiq, q.cur) : 'yo\'q'}</b></div>` : ''}
+    ${cnt('ol') ? `<div class="row between"><span class="tiny">Undan oldik</span><b style="text-align:right">${cnt('ol')} ta · ${sumBy('ol')}</b></div>` : ''}
+    ${cnt('so') ? `<div class="row between"><span class="tiny">Unga sotdik</span><b style="text-align:right">${cnt('so')} ta · ${sumBy('so')}</b></div>` : ''}
+  </div>
+  <div class="chips">${tabs.map(t => `<button class="chip ${f.g === t[0] ? 'on' : ''}" onclick="S.f.g='${t[0]}';S.f.lim=60;render()">${t[1]} · ${t[2]}</button>`).join('')}</div>
+  <div class="col" style="gap:6px">${rows || '<div class="empty">Hali oldi-berdi yo\'q</div>'}</div>
+  ${list.length > f.lim ? `<button class="btn ghost" onclick="S.f.lim+=100;render()">Yana ko'rsatish (${list.length - f.lim})</button>` : ''}
+  ${isOwner() && ops.length ? '<div class="tiny">Yozuvni bossangiz: chekni ko\'rish, tahrirlash yoki o\'chirish.</div>' : ''}`;
+};
 function clientSheet(id) {
   const c = clientById(id); if (!c) return toast('Mijoz topilmadi', true);
   const nm = ((S.d.nasiya && S.d.nasiya.moves) || []).filter(m => m.id === id).length;
