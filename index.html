@@ -1314,20 +1314,21 @@ SCREENS.oldim = function () {
   ${n ? `<div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>${f.cart.map((c, i) => buyCartRow(c, i)).join('')}
   <div class="card row between" style="padding:10px 14px"><span class="h2">Jami · ${n} ta</span><span id="btot" class="h2">${money(buyTotal(), f.cur)}</span></div>
   <div class="tiny" style="font-weight:700;margin-top:6px">KEYINGI TELEFON</div>` : ''}
-  <button class="btn gold" onclick="openScanner(false)">📷 IMEI'ni skanerlash</button>
-  <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
-  <div id="imeiInfo"></div>
   ${voiceBtnHtml()}
   <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
   <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan: Galaxy A56" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)"></div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
+  <div class="row" style="gap:8px;align-items:flex-end">
+    <label class="f" style="flex:1.3;min-width:0">Xotira<div style="position:relative"><input id="mem" class="inp" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value;clearTimeout(window._mn);const el=this;window._mn=setTimeout(()=>{const n=memNorm(el.value);if(n.indexOf('/')>0&&n!==el.value){el.value=n;S.f.mem=n;}},1200)" onblur="this.value=memNorm(this.value);S.f.mem=this.value"></div></label>
+    <label class="f" style="flex:1;min-width:0">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="%" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
+    <div class="col" style="gap:8px;flex:0 0 auto"><div class="tiny" style="font-weight:700">Holati</div><div class="seg mini"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U</button></div></div>
+  </div>
+  <div class="tiny" style="margin-top:-4px">A/U — yangi, B/U — ishlatilgan</div>
+  <div class="col"><div class="tiny" style="font-weight:700">Olingan narxi</div><div class="row" style="gap:8px;align-items:stretch"><input class="inp big" style="flex:1;min-width:0" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value"><div class="seg mini"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">$</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">so'm</button></div></div></div>
+  <button class="btn gold" onclick="openScanner(false)">📷 IMEI'ni skanerlash</button>
+  <label class="f">IMEI (15 raqam)<input id="imei" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam yoki skanerlang" value="${esc(f.imei || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei=this.value;S.f.rebuy=false;tacFill();updImei()"></label>
+  <div id="imeiInfo"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
-  <div class="row" style="gap:10px;align-items:flex-start">
-    <label class="f grow" style="flex:1">Xotira<div style="position:relative"><input id="mem" class="inp" autocomplete="off" autocapitalize="characters" placeholder="6/128" value="${esc(f.mem || '')}" oninput="S.f.mem=this.value;clearTimeout(window._mn);const el=this;window._mn=setTimeout(()=>{const n=memNorm(el.value);if(n.indexOf('/')>0&&n!==el.value){el.value=n;S.f.mem=n;}},1200)" onblur="this.value=memNorm(this.value);S.f.mem=this.value"></div></label>
-    <label class="f grow" style="flex:1">Batareya %<input id="batt" class="inp" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="%" value="${esc(f.batt || '')}" oninput="this.value=digits(this.value).slice(0,3);S.f.batt=this.value"></label>
-  </div>
-  <div class="col"><div class="tiny" style="font-weight:700">Holati</div><div class="seg"><button class="${f.cond === 'A/U' ? 'on' : ''}" onclick="S.f.cond='A/U';render()">A/U (yangi)</button><button class="${f.cond === 'B/U' ? 'on' : ''}" onclick="S.f.cond='B/U';render()">B/U (ishlatilgan)</button></div></div>
-  <div class="col"><div class="tiny" style="font-weight:700">Olingan narxi</div><div class="row" style="gap:8px;align-items:stretch"><input class="inp big" style="flex:1;min-width:0" inputmode="decimal" autocomplete="off" placeholder="${f.cur === 'USD' ? '$' : 'so\'m'}" value="${esc(f.price || '')}" oninput="fmtMoneyInput(this);S.f.price=this.value"><div class="seg mini"><button class="${f.cur === 'USD' ? 'on' : ''}" onclick="S.f.cur='USD';render()">$</button><button class="${f.cur === 'SUM' ? 'on' : ''}" onclick="S.f.cur='SUM';render()">so'm</button></div></div></div>
   <button class="btn ghost" onclick="addBuyCart()">+ Savatga qo'shish${n ? '' : ' (bir nechta telefon olinsa)'}</button>
   <label class="f">Izoh (ixtiyoriy)<input class="inp" autocomplete="off" value="${esc(f.note || '')}" oninput="S.f.note=this.value"></label>
   <div class="tiny">${r ? 'Kurs ($1 = ' + fmt(r) + ') yozuvga qotiriladi, tannarx jadvalda o\'zi hisoblanadi.' : ''}</div>
@@ -1422,7 +1423,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-x';
+const APP_VER = '12.13-y';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
