@@ -868,9 +868,10 @@ SCREENS.sotdim = function (p) {
   ${canCost() ? `<div class="row between"><span id="prof" class="sub">Sof foyda: —</span>${curToggle(false)}</div>` : ''}</div>
   <button class="setrow card" style="padding:12px 14px" onclick="S.f.nas=!S.f.nas;if(S.f.nas&&S.f.client&&S.f.client.noSave)S.f.client.noSave=false;render()"><div class="grow h2">Nasiyaga sotildi</div><span class="switch ${f.nas ? 'on' : ''}"></span></button>
   ${f.nas ? `<div class="card col">
-    <label class="f">Hozir berdi<input id="down" class="inp" inputmode="decimal" placeholder="0" value="${esc(f.down || '')}" oninput="fmtMoneyInput(this);S.f.down=this.value;updRest()"></label>
+    <div class="col" style="gap:6px"><div class="row between"><span class="tiny" style="font-weight:700">Hozir berdi</span><div class="seg" style="width:140px;flex:none"><button class="${downCur() === 'USD' ? 'on' : ''}" onclick="S.f.downCur='USD';render()">$</button><button class="${downCur() === 'SUM' ? 'on' : ''}" onclick="S.f.downCur='SUM';render()">so'm</button></div></div>
+    <input id="down" class="inp" inputmode="decimal" placeholder="${downCur() === 'USD' ? '0 $' : '0 so\'m'}" value="${esc(f.down || '')}" oninput="fmtMoneyInput(this);S.f.down=this.value;updRest()"><div id="downEq" class="tiny"></div></div>
     <label class="f">To'lov muddati<input class="inp" type="date" min="${today()}" value="${f.due || ''}" onchange="S.f.due=this.value"></label>
-    <div class="row between"><span class="sub">Qolgan qarz (Nasiyaga yoziladi)</span><span id="rest" class="h2" style="color:var(--bad)">—</span></div></div>` : ''}
+    <div class="row between"><span class="sub">Qolgan qarz (Nasiyaga ${f.cur === 'USD' ? 'dollarda' : 'so\'mda'} yoziladi)</span><span id="rest" class="h2" style="color:var(--bad)">—</span></div></div>` : ''}
   <button class="btn" onclick="saveSale()">Saqlash${n > 1 ? ' · ' + n + ' ta telefon' : ''}</button>` : ''}`;
 };
 AFTER.sotdim = function () {
@@ -933,10 +934,16 @@ function updProfit() {
   if (el) { const p = profitCalc(); el.innerHTML = p ? `Sof foyda: <span class="${pnCls(p.u)}">${profitStr(p.u, p.z)}</span>` : 'Sof foyda: —'; }
   updRest();
 }
+function downCur() { return S.f.downCur === 'USD' || S.f.downCur === 'SUM' ? S.f.downCur : (S.f.cur || 'USD'); }
+function downBase() { const v = curConv(numVal(S.f.down), downCur(), S.f.cur, formCtx().rate); return S.f.cur === 'USD' ? Math.round(v * 100) / 100 : Math.round(v); }
 function updRest() {
   const el = $('rest'); if (!el) return;
-  const price = cartTotal(), down = numVal(S.f.down);
-  el.textContent = price ? money(Math.max(0, price - down), S.f.cur) : '—';
+  const price = cartTotal(), down = downBase(), r = formCtx().rate, other = S.f.cur === 'USD' ? 'SUM' : 'USD';
+  const rest = Math.max(0, price - down);
+  el.textContent = price ? money(rest, S.f.cur) : '—';
+  const eq = $('downEq');
+  if (eq) eq.textContent = numVal(S.f.down) && downCur() !== S.f.cur && r ? '= ' + money(down, S.f.cur) + ' ($1 = ' + fmt(r) + ' so\'m)' : '';
+  if (price && r && (downCur() !== S.f.cur || cartMixed())) el.textContent += ' ≈ ' + money(curConv(rest, S.f.cur, other, r), other);
 }
 
 // Mijoz tanlash (Mijozlar varag'idan yoki yangi)
@@ -983,10 +990,11 @@ async function saveSale() {
   if (f.nas) {
     if (!f.client) return toast('Nasiyaga sotishda mijoz majburiy', true);
     if (!f.due) return toast('To\'lov muddatini tanlang', true);
-    if (numVal(f.down) >= total) return toast('“Hozir berdi” ' + (cart.length > 1 ? 'jami summadan' : 'narxdan') + ' kam bo\'lsin', true);
+    if (downCur() !== f.cur && !formCtx().rate) return toast('Kurs topilmadi', true);
+    if (downBase() >= total) return toast('“Hozir berdi” ' + (cart.length > 1 ? 'jami summadan' : 'narxdan') + ' kam bo\'lsin', true);
   }
   const p = { items: cart.map(c => ({ imei: c.it.imei, price: numVal(c.price), cur: cartCur(c) })), cur: f.cur, client: clientSpec(f.client), date: f.date || '',
-    nasiya: f.nas ? { down: numVal(f.down), due: f.due } : null };
+    nasiya: f.nas ? { down: downBase(), due: f.due } : null };
   if (cart.length === 1) { p.imei = p.items[0].imei; p.price = p.items[0].price; }
   try {
     const r = await call('sell', p);
@@ -1327,7 +1335,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-m';
+const APP_VER = '12.13-n';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
