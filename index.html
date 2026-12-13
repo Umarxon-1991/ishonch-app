@@ -359,6 +359,23 @@ if (tg) {
   try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {}
   tg.BackButton.onClick(() => { if ($('sheetbg')) closeSheet(); else back(); });
 }
+// Telefon bosh ekraniga yorliq (Telegram 8.0+)
+let HS = 'unknown';
+const hsOk = () => !!(tg && tg.addToHomeScreen && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0'));
+if (hsOk()) {
+  try { tg.checkHomeScreenStatus((st) => { HS = st || 'unknown'; if (S.stack && ['home', 'sozlamalar'].includes(cur())) render(); }); } catch (e) {}
+  try { tg.onEvent('homeScreenAdded', () => { HS = 'added'; toast('Ilova telefon ekraniga qo\'shildi'); render(); }); } catch (e) {}
+}
+function addHome() {
+  if (hsOk() && HS !== 'unsupported') { try { tg.addToHomeScreen(); return; } catch (e) {} }
+  openSheet(`<div class="h2">📲 Telefon ekraniga qo'shish</div>
+  <div class="tiny" style="font-size:14px;line-height:1.5;margin-top:8px">${HS === 'unsupported' ? 'Bu telefonda Telegram bu imkoniyatni qo\'llamaydi.' : 'Avval Telegramni Play Marketdan yangilang, so\'ng shu tugmani qayta bosing.'}<br><br>Qo'lda: ilova ochiq turganda yuqori o'ngdagi <b>⋮</b> tugmani bosing → <b>"Bosh ekranga qo'shish"</b> (Add to Home Screen) → <b>Qo'shish</b>.</div>
+  <button class="btn" style="margin-top:14px" onclick="closeSheet()">Tushunarli</button>`);
+}
+function homeCard() {
+  if (HS === 'added' || HS === 'unsupported' || localStorage.getItem('hsHide') === '1') return '';
+  return `<div class="card row" style="gap:10px;padding:12px 14px"><div style="font-size:26px">📲</div><div class="grow"><div class="h2" style="font-size:15px">Ilovani telefon ekraniga qo'shing</div><div class="tiny">Telegramga kirmasdan bir bosishda ochiladi</div></div><button class="btn gold" style="width:auto;padding:10px 14px" onclick="addHome()">Qo'shish</button><button aria-label="Yopish" style="border:0;background:transparent;font-size:18px;color:#9a958c;padding:4px" onclick="localStorage.setItem('hsHide','1');render()">✕</button></div>`;
+}
 
 // ───────────── Ma'lumot hisob-kitoblari ─────────────
 function todayRates() { return S.d.rates.filter(r => dk(r.t) === today()); }
@@ -545,6 +562,7 @@ SCREENS.home = function () {
     <div class="row" style="gap:8px"><button class="tile" onclick="go('kunlik',{kind:'Sotildi'})"><div class="l">Sotildi ›</div><div class="v">${st.sold.length} dona</div></button><button class="tile" onclick="go('kunlik',{kind:'Olindi'})"><div class="l">Olindi ›</div><div class="v">${st.bought.length} dona</div></button><button class="tile" onclick="go('ombor')"><div class="l">Omborda ›</div><div class="v" style="color:var(--gold)">${inStock} dona</div></button></div>
   </div>
   ${subBanner()}
+  ${homeCard()}
   ${actionTiles()}
   ${(S.d.staffCount > 0 && pend > 0) ? `<button class="banner" onclick="go('tasdiqlash')"><div class="logo" style="width:36px;height:36px;border-radius:12px">${pend}</div><div class="grow"><div class="h2">Tasdiq kutmoqda</div><div class="tiny" style="color:#6B4C0E">Shogirdlar kiritgan yozuvlar</div></div>${ICON.chev}</button>` : ''}
   <div class="row between"><span class="h2">Bugungi yozuvlar</span><a onclick="tab('hisobot')" style="font-size:13px;font-weight:600">Hammasi</a></div>
@@ -709,6 +727,7 @@ function shogirdHome() {
   ${rateBlock()}
   <div class="dark"><div class="sub">Bugun men kiritganlar</div><div class="big">${todayLog.length} <span style="font-size:15px;font-weight:600;color:var(--mut2)">yozuv</span></div>
   <div class="row" style="gap:8px"><div class="tile"><div class="l">Tasdiqlandi</div><div class="v" style="color:var(--ok-dk)">${cnt('ok')}</div></div><div class="tile"><div class="l">Kutilmoqda</div><div class="v" style="color:var(--gold)">${cnt('wait')}</div></div><div class="tile"><div class="l">Rad etildi</div><div class="v" style="color:var(--bad-dk)">${cnt('rej')}</div></div></div></div>
+  ${homeCard()}
   ${actionTiles()}
   <div class="h2">Oxirgi kiritganlarim</div>
   <div class="col">${log.length ? log.slice(0, 30).map(x => `<div class="item"><span class="badge b-gray">${typeName[x.type] || ''}</span><div class="grow"><div class="t">${esc(x.title)}</div><div class="m">${dm(x.ts)} ${hm(x.ts)}</div></div><div class="col" style="gap:4px;align-items:flex-end"><div class="s">${x.sum ? money(x.sum, x.cur) : ''}</div><span class="badge ${stName[x.st][1]}">${stName[x.st][0]}</span></div></div>`).join('') : '<div class="empty">Hali yozuv yo\'q</div>'}</div>`;
@@ -1253,7 +1272,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-c';
+const APP_VER = '12.13-d';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2022,6 +2041,10 @@ SCREENS.sozlamalar = function () {
     <button class="setrow" onclick="sellerTelSheet()"><div class="grow">Chekdagi telefon</div><b>${st.sellerTel ? telPretty(st.sellerTel) : '—'}</b>${ICON.chev}</button>
     <button class="setrow" onclick="editSetting('warrantyDays','Kafolat (kun)')"><div class="grow">Chekdagi kafolat</div><b>${Number(st.warrantyDays) || 0} kun</b>${ICON.chev}</button>
     <button class="setrow" onclick="editSetting('warrantyText','Kafolat izohi (masalan: tekshiruv)')"><div class="grow">Kafolat izohi</div><b>${esc(st.warrantyText === undefined ? 'tekshiruv' : st.warrantyText || '—')}</b>${ICON.chev}</button>
+  </div>
+  <div class="sect">TELEFON</div>
+  <div class="card" style="padding:2px 14px">
+    <button class="setrow" onclick="addHome()"><div class="grow">📲 Telefon ekraniga qo'shish</div><b>${HS === 'added' ? 'Qo\'shilgan' : ''}</b>${ICON.chev}</button>
   </div>
   <div class="sect">OBUNA</div>
   <div class="card" style="padding:2px 14px">
