@@ -23,7 +23,7 @@ a{color:var(--gold-d)}
 .dark{background:var(--ink);color:var(--cream);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px}
 .dark .sub,.dark .tiny{color:var(--mut2)}
 .tile{flex:1;background:var(--dark2);border-radius:14px;padding:10px 12px;color:var(--cream);text-decoration:none;border:0;text-align:left}
-.tile .l{font-size:11px;color:var(--mut2)}.tile .v{font-size:15px;font-weight:700;margin-top:2px}
+.tile .l{font-size:11px;color:var(--mut2)}.tile .s{font-size:12px;font-weight:600;color:var(--mut2);margin-top:2px;line-height:1.25}.tile .v{font-size:15px;font-weight:700;margin-top:2px}
 .big{font-size:32px;font-weight:800;letter-spacing:-.5px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}.dark .pos{color:var(--ok-dk)}.dark .neg{color:var(--bad-dk)}
 .iconbtn{width:44px;height:44px;border-radius:14px;border:1px solid var(--line2);background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -583,6 +583,14 @@ const BRAND_BOT = 'dokondor_uz_bot';
 const BRAND_SLOGAN = 'Dökoningizning raqamli eşigi!';
 function openBrand() { const u = 'https://t.me/' + BRAND_BOT; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u); }
 function brandFoot() { return `<div class="row" onclick="openBrand()" style="justify-content:center;gap:6px;margin:18px 0 6px;opacity:.75;font-size:12px;color:var(--mut,#6B655C);cursor:pointer">${BRAND_ICON}<span><b style="color:#1c1b19">${brandWord()}</b> orqali ishlaydi · <span style="text-decoration:underline">@${BRAND_BOT}</span></span></div><div onclick="openBrand()" style="text-align:center;margin:0 0 8px;font-size:12px;font-style:italic;color:#2f9e5e;cursor:pointer">${brandWord()} — ${BRAND_SLOGAN}</div>`; }
+/** Plitkadagi jami summa ($ yoki so'm tugmasiga qarab; har yozuv o'z kursi bilan) */
+function tileSum(list, g) {
+  let u = 0, z = 0;
+  list.forEach(x => { const p = Number(x.price) || 0, r = Number(x.rate) || 0;
+    if (g === 'so') { u += x.saleUsd != null ? Number(x.saleUsd) || 0 : (x.cur === 'USD' ? p : r ? p / r : 0); z += x.cur === 'SUM' ? p : p * r; }
+    else { u += x.costUsd != null ? Number(x.costUsd) || 0 : (x.cur === 'USD' ? p : r ? p / r : 0); z += x.costUzs != null ? Number(x.costUzs) || 0 : (x.cur === 'SUM' ? p : p * r); } });
+  return S.cur === 'usd' ? usd(Math.round(u * 100) / 100) : uzs(Math.round(z));
+}
 SCREENS.home = function () {
   if (!isOwner()) return shogirdHome();
   const st = stats(today(), today());
@@ -597,7 +605,7 @@ SCREENS.home = function () {
   <div class="dark"><div class="row between"><span class="sub">Bugungi sof foyda</span>${curToggle(true)}</div>
     <div class="big ${pnCls(net.u)}">${profitStr(net.u, net.z)}</div>
     ${st.exp.length ? `<div class="tiny">Sotuvdan foyda ${profitStr(st.profUsd, st.profUzs)} − xarajat ${profitStr(st.expUsd, st.expUzs)}${expOrig(st.exp)}</div>` : ''}
-    <div class="row" style="gap:8px"><button class="tile" onclick="go('kunlik',{kind:'Sotildi'})"><div class="l">Sotildi ›</div><div class="v">${st.sold.length} dona</div></button><button class="tile" onclick="go('kunlik',{kind:'Olindi'})"><div class="l">Olindi ›</div><div class="v">${st.bought.length} dona</div></button><button class="tile" onclick="go('ombor')"><div class="l">Omborda ›</div><div class="v" style="color:var(--gold)">${inStock} dona</div></button></div>
+    <div class="row" style="gap:8px"><button class="tile" onclick="go('kunlik',{kind:'Sotildi'})"><div class="l">Sotildi ›</div><div class="v">${st.sold.length} dona</div>${st.sold.length ? `<div class="s">${tileSum(st.sold, 'so')}</div>` : ''}</button><button class="tile" onclick="go('kunlik',{kind:'Olindi'})"><div class="l">Olindi ›</div><div class="v">${st.bought.length} dona</div>${st.bought.length ? `<div class="s">${tileSum(st.bought, 'ol')}</div>` : ''}</button><button class="tile" onclick="go('ombor')"><div class="l">Omborda ›</div><div class="v" style="color:var(--gold)">${inStock} dona</div>${inStock ? `<div class="s">${tileSum(stock(), 'ol')}</div>` : ''}</button></div>
   </div>
   ${subBanner()}
   ${homeCard()}
@@ -1636,7 +1644,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zi';
+const APP_VER = '12.13-zj';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
