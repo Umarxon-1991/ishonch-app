@@ -998,6 +998,7 @@ async function saveSale() {
   if (!cart.length) return toast('Telefon tanlang', true);
   const bad = cart.findIndex(c => !numVal(c.price));
   if (bad >= 0) { const el = $(bad ? 'price' + bad : 'price'); if (el) el.focus(); return toast(cart.length > 1 ? (bad + 1) + '-telefonning sotilgan narxini kiriting' : 'Sotilgan narxni kiriting', true); }
+  for (let i = 0; i < cart.length; i++) { const w = curWarn(numVal(cart[i].price), cartCur(cart[i]), true); if (w) return toast((cart.length > 1 ? (i + 1) + '-telefon: ' : '') + w, true); }
   const total = cartTotal();
   if (f.nas) {
     if (!f.client) return toast('Nasiyaga sotishda mijoz majburiy', true);
@@ -1497,6 +1498,14 @@ function addBuyCart() {
   haptic('success'); render();
 }
 
+// Valyuta xatosini ushlash: so'mdagi narx dollar deb (yoki aksincha) yozilib qolmasin
+function curWarn(v, cur, phone) {
+  v = Number(v) || 0; if (!v) return '';
+  const maxUsd = phone ? 20000 : 100000, minSum = phone ? 10000 : 1000;
+  if (cur === 'USD' && v >= maxUsd) return '$' + fmt(v) + ' juda katta. Bu so\'mda emasmi? Valyutani “so\'m” qiling.';
+  if (cur === 'SUM' && v < minSum) return fmt(v) + ' so\'m juda kam. Bu dollarda emasmi? Valyutani “$” qiling.';
+  return '';
+}
 async function saveBuy() {
   const f = S.f; f.cart = f.cart || [];
   if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
@@ -1504,6 +1513,7 @@ async function saveBuy() {
   if (f.imei || !items.length) { const it = buyItemFromForm(); if (!it) return; items.push(it); }
   const bad = items.findIndex(c => !numVal(c.price));
   if (bad >= 0) return toast((bad + 1) + '-telefonning narxini kiriting', true);
+  for (let i = 0; i < items.length; i++) { const w = curWarn(numVal(items[i].price), f.cur, true); if (w) return toast((items.length > 1 ? (i + 1) + '-telefon: ' : '') + w, true); }
   const base = { cur: f.cur, from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', date: f.date || '' };
   const list = items.map(c => ({ brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, cond: c.cond, price: numVal(c.price), rebuy: !!c.rebuy }));
   const p = list.length === 1 ? Object.assign(base, list[0]) : Object.assign(base, { items: list });
@@ -1538,7 +1548,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zb';
+const APP_VER = '12.13-zc';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -1806,6 +1816,7 @@ async function saveMove(kind) {
   if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
   if (!f.client) return toast(kind === 'nasiya' ? 'Mijozni tanlang' : 'Kimdan ekanini tanlang', true);
   if (!sum) return toast('Summani kiriting', true);
+  { const w = curWarn(sum, f.cur, false); if (w) return toast(w, true); }
   if (kind === 'nasiya' && f.amal === 'Qarzga oldi' && !f.due) return toast('To\'lov muddatini tanlang', true);
   const p = { amal: f.amal, client: clientSpec(f.client), cur: f.cur, sum, due: f.due || '', note: f.note || '', date: f.date || '' };
   try {
@@ -1844,6 +1855,7 @@ async function saveExpense() {
   if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
   if (!String(f.type || '').trim()) return toast('Xarajat turini tanlang', true);
   if (!numVal(f.sum)) return toast('Summani kiriting', true);
+  { const w = curWarn(numVal(f.sum), f.cur, false); if (w) return toast(w, true); }
   try {
     const r = await call('expense', { type: f.type.trim(), cur: f.cur, sum: numVal(f.sum), note: f.note || '', date: f.date || '' });
     toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : 'Xarajat saqlandi ✅');
