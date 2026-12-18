@@ -1802,7 +1802,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-b';
+const APP_VER = '12.18-d';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2263,19 +2263,23 @@ SCREENS.ombor = function (p) {
   const own = isOwner(); const canSel = own || can('sotish'); if (!canSel) f.selOn = false; f.sel = f.sel || {};
   const noFromN = own ? all.filter(o => !o.from).length : 0; if (!noFromN) f.nofrom = false;
   const list = all.filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) && (!f.nofrom || !o.from) &&
-    (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0));
+    (!f.seller || sellerKey(o, f.tartib === 'ism' ? 'ism' : 'tel') === f.seller) &&
+    (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0 || (own && ((o.from && o.from.toLowerCase().indexOf(q) >= 0) || (d.length >= 3 && String(o.tel || '').indexOf(d) >= 0)))));
+  const groups = own && (f.tartib === 'tel' || f.tartib === 'ism') ? sellerGroups(list, f.tartib) : null;
   const total = list.reduce((x, o) => x + (o.costUsd || 0), 0);
   return `${header('Ombor', list.length + ' dona' + (canCost() ? ' · ' + usd(total) : ''))}
-  <input class="inp" placeholder="Qidirish: IMEI (3 raqam) yoki model" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
+  <input class="inp" placeholder="Qidirish: IMEI (3 raqam), model${own ? ' yoki kimdan' : ''}" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
   <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button>${noFromN ? `<button class="chip ${f.nofrom ? 'on' : ''}" style="${f.nofrom ? '' : 'color:var(--bad)'}" onclick="S.f.nofrom=!S.f.nofrom;render()">Kimdan yo'q · ${noFromN}</button>` : ''}</div>
-  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, chek, o\'chirish' : ''})</button>`}</div>` : ''}
-  <div class="col" style="${f.selOn ? 'padding-bottom:200px' : ''}">${list.length ? list.map(o => {
+  ${own && all.length ? `<div class="chips" style="align-items:center"><span class="tiny" style="white-space:nowrap">Tartib:</span>${[['', 'Sana'], ['tel', '📞 Kimdan raqami'], ['ism', '👤 Kimdan ismi']].map(t => `<button class="chip ${(f.tartib || '') === t[0] ? 'on' : ''}" onclick="S.f.tartib='${t[0]}';S.f.seller='';render()">${t[1]}</button>`).join('')}</div>` : ''}
+  ${f.seller ? `<div class="row between card" style="padding:10px 12px;gap:8px"><div class="grow" style="min-width:0"><div class="tiny">Faqat shu kishidan olinganlar</div><div class="h2" style="font-size:15px">${esc(sellerTitle(all, f.seller, f.tartib))}</div></div><button class="pill" onclick="S.f.seller='';render()">✕ Hammasi</button></div>` : ''}
+  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1;min-width:0;white-space:normal;text-align:center;line-height:1.25" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, chek, o\'chirish' : ''})</button>`}</div>` : ''}
+  <div class="col" style="${f.selOn ? 'padding-bottom:200px' : ''}">${list.length ? (() => { const itemHtml = (o) => {
     const age = ageDays(o); const old = age >= staleDays;
     const fromLine = own ? `<div class="m">Kimdan: ${o.from ? esc(o.from) : '<span style="color:var(--bad);font-weight:700">yozilmagan</span>'}</div>` : '';
     if (f.selOn) { const on = !!f.sel[o.r]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="omborSel(${o.r})"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · ${age} kun</div>${fromLine}</div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`; }
     return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
     <div class="col" style="gap:6px;align-items:flex-end">${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}${can('sotish') ? `<button class="badge b-sale" style="border:0;padding:6px 10px" onclick="startForm('sotdim',{imei:'${esc(o.imei)}'})">Sotish</button>` : ''}</div></div>`;
-  }).join('') : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
+  }; return groups ? groups.map((g, gi) => sellerHead(g, gi, f) + g.items.map(itemHtml).join('')).join('') : list.map(itemHtml).join(''); })() : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
   ${f.selOn ? (() => {
     const n = omborPicked().length; const dis = n ? '' : 'disabled style="opacity:.45"';
     const acts = [can('sotish') ? ['💵', 'Sotish', 'omborSell()'] : null, ['📤', 'Ulashish', 'omborShare()'], own ? ['👤', 'Kimdan', 'omborKimdan()'] : null, own ? ['🧾', 'Chek', 'omborChek()'] : null, own ? ['🏷️', 'Narx', 'omborNarx()'] : null, own ? ['🗑️', 'O\'chirish', 'omborDel()'] : null].filter(Boolean);
@@ -2289,6 +2293,47 @@ function omborSelAll() {
   const f = S.f; const staleDays = Number(S.d.settings.staleDays) || 30; const q = String(f.q || '').toLowerCase().trim(); const d = digits(q);
   const list = stock().filter(o => (!f.b || o.brand === f.b) && (!f.stale || ageDays(o) >= staleDays) && (!f.nofrom || !o.from) && (!q || (d.length >= 3 && imeiHas(o, d)) || (o.brand + ' ' + o.model).toLowerCase().indexOf(q) >= 0));
   const all = list.every(o => f.sel[o.r]); list.forEach(o => { f.sel[o.r] = !all; }); render();
+}
+// Ombor: kimdan olingani bo'yicha guruhlash (raqam yoki ism). Ma'lumot o'zgarmaydi, faqat ko'rinish.
+const sellerName = (n) => String(n || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\s+/g, ' ').trim();
+function sellerKey(o, mode) {
+  const t = digits(o.tel), n = sellerName(o.from);
+  if (!t && !n) return '-';
+  if (mode === 'ism') return n ? 'n:' + n : 't:' + t;
+  return t ? 't:' + t : 'n:' + n;
+}
+function sellerGroups(list, mode) {
+  const m = {};
+  list.forEach(o => { const k = sellerKey(o, mode); (m[k] = m[k] || { key: k, items: [], names: [], tels: [] }).items.push(o);
+    const g = m[k]; if (o.from && !g.names.some(x => sellerName(x) === sellerName(o.from))) g.names.push(o.from.trim().replace(/\s+/g, ' ')); const t = digits(o.tel); if (t && g.tels.indexOf(t) < 0) g.tels.push(t); });
+  const gs = Object.keys(m).map(k => m[k]);
+  const nm = (g) => sellerName(g.names[0] || '');
+  gs.sort((a, b) => (a.key === '-') - (b.key === '-') || (mode === 'tel'
+    ? ((a.key[0] === 't') ? 0 : 1) - ((b.key[0] === 't') ? 0 : 1) || String(a.tels[0] || '').localeCompare(String(b.tels[0] || '')) || nm(a).localeCompare(nm(b))
+    : ((a.names.length ? 0 : 1) - (b.names.length ? 0 : 1)) || nm(a).localeCompare(nm(b), 'uz') || String(a.tels[0] || '').localeCompare(String(b.tels[0] || ''))));
+  return gs;
+}
+function sellerTitle(all, key, mode) {
+  const g = sellerGroups(all.filter(o => sellerKey(o, mode === 'ism' ? 'ism' : 'tel') === key), mode === 'ism' ? 'ism' : 'tel')[0];
+  if (!g) return '';
+  return (g.names.join(' / ') || 'Ismi yozilmagan') + (g.tels.length ? ' · ' + g.tels.map(telPretty).join(', ') : '');
+}
+function sellerHead(g, gi, f) {
+  const cost = canCost() ? g.items.reduce((x, o) => x + (o.costUsd || 0), 0) : 0;
+  const allOn = f.selOn && g.items.every(o => f.sel[o.r]);
+  const cl = g.tels.length === 1 ? S.d.clients.find(c => c.tel === g.tels[0]) : null;
+  const title = g.key === '-' ? 'Kimdan yozilmagan' : (g.names.join(' / ') || 'Ismi yozilmagan');
+  const warn = g.names.length > 1 ? (f.tartib === 'tel' ? 'Bir raqam, ism har xil yozilgan' : '') : (g.tels.length > 1 ? 'Bir ism, raqami har xil' : '');
+  return `<div class="card col" style="gap:6px;padding:10px 12px;margin-top:${gi ? 10 : 0}px;background:var(--card2, #F3EEE4)">
+    <div class="row between" style="gap:8px;align-items:flex-start"><div class="grow" style="min-width:0"><div class="h2" style="font-size:15px;${g.key === '-' ? 'color:var(--bad)' : ''}">${esc(title)}</div>
+    ${g.tels.length ? `<div class="m">${g.tels.map(t => esc(telPretty(t))).join(', ')}</div>` : (g.key !== '-' ? '<div class="m">raqam yozilmagan</div>' : '')}
+    ${warn ? `<div class="tiny" style="color:var(--bad);font-weight:700">⚠️ ${warn}</div>` : ''}</div>
+    <div style="text-align:right;white-space:nowrap"><div class="h2" style="font-size:15px">${g.items.length} ta</div>${cost ? `<div class="tiny">${usd(cost)}</div>` : ''}</div></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${f.selOn ? `<button class="pill" onclick="omborSelGroup('${esc(g.key)}')">${allOn ? 'Belgini olish' : '☑ Shularni belgilash'}</button>` : ''}${!f.seller && g.key !== '-' ? `<button class="pill" onclick="S.f.seller='${esc(g.key)}';render();window.scrollTo(0,0)">Faqat shu</button>` : ''}${cl ? `<button class="pill" onclick="go('mijoz',{id:'${esc(cl.id)}'})">Mijoz kartasi ›</button>` : ''}</div></div>`;
+}
+function omborSelGroup(key) {
+  const f = S.f; const l = stock().filter(o => o.r && sellerKey(o, f.tartib === 'ism' ? 'ism' : 'tel') === key);
+  const on = !l.every(o => f.sel[o.r]); l.forEach(o => { f.sel[o.r] = on; }); haptic('light'); render();
 }
 const omborPicked = () => stock().filter(o => o.r && S.f.sel && S.f.sel[o.r]);
 function omborKimdan() {
