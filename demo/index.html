@@ -1900,7 +1900,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-m';
+const APP_VER = '12.18-n';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2817,7 +2817,7 @@ SCREENS.obuna = function () {
   </div>` : ''}` : ''}
   <div class="sect">TO'LOVLAR TARIXI</div>
   <div class="col">${i.pays.map(payRow).join('')}
-    ${trialEnd ? `<div class="item"><div class="grow"><div class="t">Bepul sinov · 5 kun</div>${row('Davr', dmy10(i.start) + ' – ' + dmy10(trialEnd))}</div></div>` : ''}
+    ${trialEnd ? `<div class="item"><div class="grow"><div class="t">Bepul sinov · ${i.start && trialEnd ? Math.round((Date.parse(trialEnd + 'T12:00:00Z') - Date.parse(i.start + 'T12:00:00Z')) / 864e5) : 10} kun</div>${row('Davr', dmy10(i.start) + ' – ' + dmy10(trialEnd))}</div></div>` : ''}
     ${!i.pays.length && !trialEnd ? '<div class="empty">Hali to\'lov yo\'q</div>' : ''}</div>`;
 };
 function sure(b) { if (b && !b.dataset.sure) { b.dataset.sure = 1; b.dataset.t = b.textContent; b.textContent = 'Rostdan? Yana bosing'; return false; } return true; }

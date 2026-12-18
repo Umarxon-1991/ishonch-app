@@ -325,7 +325,7 @@ window.RU_DICT = {
 "Ilovani hozir to'xtatish": "Остановить приложение сейчас", "yopish": "закрыть", "ochish": "открыть", "Muddatni qo'lda belgilash": "Задать срок вручную",
 "Masalan, bepul kun qo'shmoqchi bo'lsangiz yoki sana xato chiqsa. Ilova tanlangan kungacha ishlaydi. Pul yozilmaydi.": "Например, чтобы добавить бесплатные дни или если дата неверна. Приложение работает до выбранного дня. Деньги не записываются.",
 "Oxirgi yozuvni o'chirish": "Удалить последнюю запись", "Oxirgi to'lov xato yozilgan bo'lsa bosing. U tarixdan o'chadi va muddat avvalgi holatga (": "Нажмите, если последняя оплата записана ошибочно. Она удалится из истории, и срок вернётся к прежнему (",
-"gacha) qaytadi.": ").", "Bepul sinov · 5 kun": "Бесплатный пробный · 5 дней", "Davr": "Период", "Hali to'lov yo'q": "Оплат пока нет", "Rostdan? Yana bosing": "Точно? Нажмите ещё раз",
+"gacha) qaytadi.": ").", "Bepul sinov · 5 kun": "Бесплатный пробный · 5 дней", "Bepul sinov · 10 kun": "Бесплатный пробный · 10 дней", "Davr": "Период", "Hali to'lov yo'q": "Оплат пока нет", "Rostdan? Yana bosing": "Точно? Нажмите ещё раз",
 "To'lov yozildi": "Оплата записана", "Sana o'zgartirildi": "Дата изменена", "Ilova qayta yoqildi": "Приложение снова включено", "Bekor qilindi": "Отменено",
 // tasdiq
 "Tasdiqlash": "Подтвердить", "Shogirdlar kiritgan": "Ввели ученики", "· Kimga:": "· Кому:", "· nasiya, oldindan": "· насия, предоплата", "· qayta olish": "· повторная покупка", "· muddat": "· срок",
