@@ -2253,7 +2253,7 @@ function debtorSheet(i) {
   ${s.due ? `<div class="tiny">To'lov muddati: ${dmy(s.due)}</div>` : ''}
   ${isOwner() && s.status === 'Qarzdor' ? (onBot(s.tel) ? `<button class="btn sm ghost" onclick="remindOne(${esc(JSON.stringify(s.label))})">🔔 Botdan eslatma yuborish</button>` : `<button class="btn sm ghost" onclick="inviteSheet(${esc(JSON.stringify(s.name))},'${esc(s.tel || '')}')">Botga ulanmagan · taklif qilish</button>`) : ''}
   ${can('nasiya') && c ? `<div class="row"><button class="btn sm gold" onclick="closeSheet();startForm('nasiyaForm',{amal:'Qarzini berdi',client:clientById('${esc(c.id)}')})">To'lov oldim</button><button class="btn sm" onclick="closeSheet();startForm('nasiyaForm',{amal:'Qarzga oldi',client:clientById('${esc(c.id)}')})">Yana qarz</button></div>` : ''}
-  <button class="btn sm ghost" onclick="varaqaOpen('nasiya',${esc(JSON.stringify(s.label))})">📄 Hisob varaqasi (chop etish / yuborish)</button>
+  <button class="btn sm ghost" onclick="varaqaOpen('nasiya',${esc(JSON.stringify(s.label))})">📄 Hisob varaqasi (chek)</button>
   <div class="h2">Harakatlar</div>
   ${moves.map(m => `<div class="item" ${recClick('nasiya', m)}><span class="badge ${m.amal === 'Qarzga oldi' ? 'b-exp' : 'b-sale'}">${esc(m.amal)}</span><div class="grow"><div class="m">${dmy(m.t)}${m.note ? ' · ' + esc(m.note) : ''}</div></div><div class="s">${money(m.sum, m.cur)}</div></div>`).join('') || '<div class="empty">Harakat yo\'q</div>'}`);
 }
@@ -2288,7 +2288,7 @@ function qarzSheet(i) {
   const c = S.d.clients.find(x => labelOf(x) === s.label);
   openSheet(`<div class="row"><div class="logo">${esc(initials(name))}</div><div class="grow"><div class="h2">${esc(name)}</div>${telLink(name, digits(s.label.split(' · ')[1] || ''))}</div><div class="h2">${money(s.qoldiq, s.cur)}</div></div>
   ${c ? `<div class="row"><button class="btn sm gold" onclick="closeSheet();startForm('qarzForm',{amal:'Qarzni qaytardim',client:clientById('${esc(c.id)}')})">Qaytardim</button><button class="btn sm" onclick="closeSheet();startForm('qarzForm',{amal:'Qarz oldim',client:clientById('${esc(c.id)}')})">Yana oldim</button></div>` : ''}
-  <button class="btn sm ghost" onclick="varaqaOpen('qarz',${esc(JSON.stringify(s.label))})">📄 Hisob varaqasi (chop etish / yuborish)</button>
+  <button class="btn sm ghost" onclick="varaqaOpen('qarz',${esc(JSON.stringify(s.label))})">📄 Hisob varaqasi (chek)</button>
   <div class="h2">Harakatlar</div>
   ${moves.map(m => `<div class="item" ${recClick('qarz', m)}><span class="badge ${m.amal === 'Qarz oldim' ? 'b-exp' : 'b-sale'}">${esc(m.amal)}</span><div class="grow"><div class="m">${dmy(m.t)}${m.note ? ' · ' + esc(m.note) : ''}</div></div><div class="s">${money(m.sum, m.cur)}</div></div>`).join('') || '<div class="empty">Harakat yo\'q</div>'}`);
 }
