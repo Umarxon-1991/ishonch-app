@@ -859,7 +859,7 @@ function recEditSheet(kind, r, t) {
   } else if (kind === 'sotilgan') {
     body = `${fCurMoney(x.cur, x.price)}${fIn('e_to', 'Kimga', x.to)}${fTel(x.tel)}`;
   } else if (kind === 'nasiya' || kind === 'qarz') {
-    const am = kind === 'nasiya' ? ['Qarzga oldi', 'Qarzini berdi', 'Qaytim berildi'] : ['Qarz oldim', 'Qarzni qaytardim'];
+    const am = kind === 'nasiya' ? ['Qarzga oldi', 'Qarzini berdi'].concat(x.amal === 'Qaytim berildi' ? ['Qaytim berildi'] : []) : ['Qarz oldim', 'Qarzni qaytardim'];
     body = `<div class="tiny">${esc(x.label)}</div>
       <div class="col"><div class="tiny" style="font-weight:700">Amal</div>${segHtml('e_amal', am.map(a => [a, a]), x.amal)}</div>
       ${fCurMoney(x.cur, x.sum)}
@@ -1802,7 +1802,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-d';
+const APP_VER = '12.18-e';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2033,8 +2033,8 @@ function updImei() {
 function moveForm(kind) {
   const f = S.f; f.cur = f.cur || 'USD';
   const isN = kind === 'nasiya';
-  const amals = isN ? [['Qarzga oldi', 'Qarzga berdim'], ['Qarzini berdi', 'To\'lov oldim'], ['Qaytim berildi', 'Qaytim berdim']] : [['Qarz oldim', 'Qarz oldim'], ['Qarzni qaytardim', 'Qaytardim']];
-  f.amal = f.amal || amals[0][0];
+  const amals = isN ? [['Qarzga oldi', 'Qarzga berdim'], ['Qarzini berdi', 'To\'lov oldim']] : [['Qarz oldim', 'Qarz oldim'], ['Qarzni qaytardim', 'Qaytardim']];
+  if (!amals.some(a => a[0] === f.amal)) f.amal = amals[0][0];
   const _bar = draftBar(cur());
   const needDue = f.amal === 'Qarzga oldi' || f.amal === 'Qarz oldim';
   return `${header(isN ? 'Nasiya' : 'Qarzlarim', subLine())}
