@@ -986,9 +986,14 @@ SCREENS.kurs = function () {
 function convRate() { const t = $('rv') && numVal($('rv').value); if (t >= 5000 && t <= 50000) return { v: t, typed: true }; const r = currentRate(); return r ? { v: r.v } : null; }
 function convCard() {
   return `<div class="card col" style="gap:10px"><div class="row between"><div class="h2">💱 Konvertor</div><div class="tiny" id="cvr"></div></div>
-  <div class="conv"><input id="cvu" class="inp" inputmode="decimal" placeholder="Dollar" autocomplete="off" oninput="fmtMoneyInput(this);convCalc('u')"><b>$</b>
-  <input id="cvz" class="inp" inputmode="numeric" placeholder="So'm" autocomplete="off" oninput="this.value=fmtInput(this.value);convCalc('z')"><b>so'm</b></div>
+  ${(() => { const U = `<input id="cvu" class="inp big" inputmode="decimal" placeholder="Dollar" autocomplete="off" oninput="fmtMoneyInput(this);convCalc('u')"><b>$</b>`, Z = `<input id="cvz" class="inp big" inputmode="numeric" placeholder="So'm" autocomplete="off" oninput="this.value=fmtInput(this.value);convCalc('z')"><b>so'm</b>`, zTop = localStorage.getItem(NS + 'cvTop') === 'z';
+    return `<div class="conv">${zTop ? Z : U}<div style="grid-column:1/3;display:flex;align-items:center;gap:8px"><div class="tiny" style="flex:1">${zTop ? 'So\'mdan dollarga' : 'Dollardan so\'mga'}</div><button class="pill" onclick="convSwap()" aria-label="Almashtirish">⇅ Almashtirish</button></div>${zTop ? U : Z}</div>`; })()}
   <div class="tiny">Istalgan maydonga yozing, ikkinchisi o'zi hisoblanadi. Hech narsa saqlanmaydi.</div></div>`;
+}
+function convSwap() {
+  const zTop = localStorage.getItem(NS + 'cvTop') === 'z', u = $('cvu').value, z = $('cvz').value, rv = $('rv').value;
+  localStorage.setItem(NS + 'cvTop', zTop ? 'u' : 'z'); render();
+  $('rv').value = rv; $('cvu').value = u; $('cvz').value = z; convCalc(zTop ? 'u' : 'z'); const el = $(zTop ? 'cvu' : 'cvz'); el.focus();
 }
 function convCalc(from) {
   const u = $('cvu'), z = $('cvz'), lab = $('cvr'); if (!u || !z) return;
@@ -1797,7 +1802,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-a';
+const APP_VER = '12.18-b';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -3016,6 +3021,7 @@ setInterval(() => {
   }
 }, 60000);
 
+if (!AFTER.kurs) AFTER.kurs = () => convCalc();
 start();
 
 ['home', 'sozlamalar'].forEach(k => { const f = SCREENS[k]; if (f) SCREENS[k] = function () { return f.apply(this, arguments) + brandFoot(); }; });
