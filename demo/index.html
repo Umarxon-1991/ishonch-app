@@ -99,6 +99,7 @@ nav.bar button.on{color:var(--gold);font-weight:800;background:var(--ink)}
 <div id="app"><div class="center"><div class="spin"></div><div class="sub">Yuklanmoqda…</div></div></div>
 <nav class="bar" id="nav" style="display:none"></nav>
 <div id="overlay"></div>
+<script>try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/abc$/.test(k) && localStorage.getItem(k) === 'ru') { document.write('<script src="ru.js?v=1"><\/script>'); break; } } } catch (e) {}</script>
 <script>
 'use strict';
 // ───────────── Sozlash ─────────────
@@ -352,8 +353,47 @@ function cyr(t) {
     return cyrWord(core) + tail;
   });
 }
-function uz(t) { return CYR ? cyr(t) : uzLat(t); }
-const UZ_NEED = CYR ? /[A-Za-z]/ : /['\u2018\u2019`]/;
+// ── Rus tili (Sozlamalar → Til → Русский): ru.js lug'ati bo'yicha. Kiritilgan ma'lumot (ism, model, brend) o'zgarmaydi ──
+const RU = (() => { try { return localStorage.getItem((typeof NS === 'string' ? NS : '') + 'abc') === 'ru' && !!window.RU_DICT; } catch (e) { return false; } })();
+let _ruRe = null, _ruSuf = null, _ruMap = null;
+function ruPrep() {
+  const D = window.RU_DICT || {}; _ruMap = new Map(); const keys = [], suf = [];
+  const esc = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const put = (k, v, sf) => { if (_ruMap.has(k)) return; _ruMap.set(k, v); (sf ? suf : keys).push(k); };
+  for (const k0 in D) {
+    const sf = k0[0] === '~'; const k = (sf ? k0.slice(1) : k0).replace(/[\u2018\u2019`\u02bb\u02bc]/g, "'"); const v = D[k0];
+    put(k, v, sf);
+    if (/^[a-z]/.test(k)) put(k[0].toUpperCase() + k.slice(1), v[0].toUpperCase() + v.slice(1), sf);
+  }
+  const bl = (a) => a.filter(k => /[A-Za-z]/.test(k)).sort((a, b) => b.length - a.length).map(k => esc(k) + (/[A-Za-z']$/.test(k) ? "(?![A-Za-z'])" : '')).join('|');
+  _ruRe = new RegExp(bl(keys), 'g');
+  _ruSuf = suf.length ? new RegExp("([A-Za-z])(" + bl(suf) + ")", 'g') : null;
+}
+let _ruD = null, _ruDAt = 0;
+function ruData() { // butun ma'lumot matnlari (do'kon nomi, mijoz ismi, model) tarjima qilinmaydi
+  if (_ruD && Date.now() - _ruDAt < 3000) return _ruD;
+  const k = new Set(); const add = (v) => { v = String(v || '').trim().replace(/[\u2018\u2019`\u02bb\u02bc]/g, "'").toLowerCase(); if (v) k.add(v); };
+  try { const d = (typeof S !== 'undefined' && S.d) || {}; if (d.settings) { add(d.settings.shopName); add(d.settings.sellerName); } if (d.me) add(d.me.name);
+    (d.clients || []).forEach(c => add(c.name)); (d.olingan || []).forEach(o => { add(o.model); add((o.brand || '') + ' ' + (o.model || '')); add(o.from); });
+    (d.sotilgan || []).forEach(o => { add(o.model); add((o.brand || '') + ' ' + (o.model || '')); add(o.to); }); } catch (e) {}
+  ['mijoz', 'boshqa', 'telefon', 'ega', 'egasi'].forEach(w => k.delete(w));
+  _ruD = k; _ruDAt = Date.now(); return k;
+}
+function ru(t) {
+  if (!_ruMap) ruPrep();
+  const s = String(t).replace(/[\u2018\u2019`\u02bb\u02bc]/g, "'"); const tr = s.trim(); if (!tr) return t;
+  const keep = keepWords(); const isData = (k) => !/\s/.test(k) && keep.has(k.toLowerCase());
+  if (ruData().has(tr.toLowerCase())) return t;
+  if (_ruMap.has(tr) && !isData(tr)) return s.slice(0, s.indexOf(tr)) + _ruMap.get(tr) + s.slice(s.indexOf(tr) + tr.length);
+  let out = s.replace(_ruRe, (k, off, str) => (/[A-Za-z]/.test(k[0]) && /[A-Za-z'\u00c0-\u024f]/.test(str[off - 1] || '')) || isData(k) ? k : _ruMap.get(k));
+  if (_ruSuf) out = out.replace(_ruSuf, (m, pre, k) => pre + _ruMap.get(k));
+  out = out.replace(/ · · /g, ' · ').replace(/(\S)  +(?=\S)/g, '$1 ');
+  out = out.replace(/(\d{2}\.\d{2}(?:\.\d{2,4})?) до(?![А-Яа-я])/g, 'до $1');
+  out = out.replace(/(\d)-(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/g, '$1 $2');
+  return out === s ? t : out;
+}
+function uz(t) { return RU ? ru(t) : CYR ? cyr(t) : uzLat(t); }
+const UZ_NEED = (CYR || RU) ? /[A-Za-z]/ : /['\u2018\u2019`]/;
 function uzNode(root) {
   if (root.nodeType === 3) { const v = root.nodeValue; if (UZ_NEED.test(v) && !(root.parentNode && root.parentNode.closest && root.parentNode.closest('[data-raw]'))) { const n = uz(v); if (n !== v) root.nodeValue = n; } return; }
   if (root.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(root.tagName)) return;
@@ -1860,7 +1900,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-l';
+const APP_VER = '12.18-m';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -3067,7 +3107,7 @@ SCREENS.sozlamalar = function () {
   </div>
   <div class="sect">TELEFON</div>
   <div class="card" style="padding:2px 14px">
-    <div class="setrow"><div class="grow">🔤 Alifbo</div><div class="seg mini" data-raw><button class="${CYR ? '' : 'on'}" onclick="setAbc('lat')">Lotin</button><button class="${CYR ? 'on' : ''}" onclick="setAbc('cyr')">Кирилл</button></div></div>
+    <div class="setrow"><div class="grow">🔤 Til / Язык</div><div class="seg mini" data-raw><button class="${CYR || RU ? '' : 'on'}" onclick="setAbc('lat')">Lotin</button><button class="${CYR ? 'on' : ''}" onclick="setAbc('cyr')">Кирилл</button><button class="${RU ? 'on' : ''}" onclick="setAbc('ru')">Русский</button></div></div>
     <button class="setrow" onclick="namozSheet()"><div class="grow">🕌 Namoz vaqtlari<div class="tiny">${nzOn() ? 'Bugun ekranida ko\'rinadi' : 'O\'chirilgan'} · ${esc(nzCity())}</div></div><span class="switch ${nzOn() ? 'on' : ''}" onclick="event.stopPropagation();localStorage.setItem(NS+'nzOff',nzOn()?'1':'0');render()"></span></button>
     <button class="setrow" onclick="addHome()"><div class="grow">📲 Telefon ekraniga qo'shish</div><b>${HS === 'added' ? 'Qo\'shilgan' : ''}</b>${ICON.chev}</button>
   </div>
