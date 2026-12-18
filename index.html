@@ -1673,14 +1673,16 @@ function fixModel() {
 SCREENS.oldim = function () {
   const f = S.f; f.cur = f.cur || 'USD'; f.cond = f.cond || 'A/U'; f.cart = f.cart || [];
   const brands = S.d.brands; const n = f.cart.length;
+  if (f.editIdx != null && !f.cart[f.editIdx]) f.editIdx = null;
+  const ed = f.editIdx != null;
   const r = formCtx().rate;
   return `${header('Telefon oldim', 'Olingan tovarlar varag\'iga yoziladi')}
   ${draftBar('oldim')}
   ${dateRow()}
   <div class="col"><div class="tiny" style="font-weight:700">Kimdan olindi? <span style="font-weight:500">· ixtiyoriy</span></div>${clientPicker(true)}</div>
   ${n ? `<div class="tiny" style="font-weight:700">SAVAT · ${n} ta telefon</div>${f.cart.map((c, i) => buyCartRow(c, i)).join('')}
-  <div class="card row between" style="padding:10px 14px"><span class="h2">Jami · ${n} ta</span><span id="btot" class="h2">${money(buyTotal(), f.cur)}</span></div>
-  <div class="tiny" style="font-weight:700;margin-top:6px">KEYINGI TELEFON</div>` : ''}
+  <div class="card col" style="padding:10px 14px;gap:2px"><div class="row between"><span class="h2">Jami · ${n} ta</span><span id="btot" class="h2" style="text-align:right">${buyTotalTxt()}</span></div><div id="btotEq" class="tiny" style="text-align:right">${buyTotalEq()}</div></div>
+  <div id="buyForm" class="tiny" style="font-weight:700;margin-top:6px${ed ? ';color:var(--gold-d)' : ''}">${ed ? '✏️ ' + (f.editIdx + 1) + '-TELEFONNI TAHRIRLASH' : 'KEYINGI TELEFON'}</div>` : ''}
   ${voiceBtnHtml()}
   <div class="col"><div class="tiny" style="font-weight:700">Brend</div><div class="chips">${brands.map((b, i) => `<button class="chip ${f.brand === b ? 'on' : ''}" onclick="S.f.brand=S.d.brands[${i}];S.f.tacAuto=false;render()">${esc(b)}</button>`).join('')}</div></div>
   <label class="f">Telefon modeli<div style="position:relative"><input id="model" class="inp" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Masalan: Galaxy A56" value="${esc(f.model || '')}" oninput="S.f.model=this.value;S.f.tacAuto=false;updModels()" onfocus="updModels()" onblur="setTimeout(fixModel,150)"></div></label><div id="modelSug" class="chips" style="margin-top:-6px"></div>
@@ -1696,19 +1698,56 @@ SCREENS.oldim = function () {
   <div id="imeiInfo"></div>
   <label class="f">IMEI 2 (ikki SIMli bo'lsa, ixtiyoriy)<input id="imei2" class="inp" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 ta raqam" value="${esc(f.imei2 || '')}" oninput="this.value=digits(this.value).slice(0,15);S.f.imei2=this.value;updImei2()"></label>
   <div id="imei2Info"></div>
-  <button class="btn ghost" onclick="addBuyCart()">+ Savatga qo'shish${n ? '' : ' (bir nechta telefon olinsa)'}</button>
+  ${ed ? `<div class="row" style="gap:8px"><button class="btn gold" style="flex:2" onclick="saveBuyEdit()">✓ ${f.editIdx + 1}-telefonni saqlash</button><button class="btn ghost" style="flex:1" onclick="cancelBuyEdit()">Bekor qilish</button></div>` : `<button class="btn ghost" onclick="addBuyCart()">+ Savatga qo'shish${n ? '' : ' (bir nechta telefon olinsa)'}</button>`}
   <label class="f">Izoh (ixtiyoriy)<input class="inp" autocomplete="off" value="${esc(f.note || '')}" oninput="S.f.note=this.value"></label>
   <div class="tiny">${r ? 'Kurs ($1 = ' + fmt(r) + ') yozuvga qotiriladi, tannarx jadvalda o\'zi hisoblanadi.' : ''}</div>
-  <button class="btn" onclick="saveBuy()">Omborga qo'shish${n ? ' · ' + (n + (S.f.imei ? 1 : 0)) + ' ta telefon' : ''}</button>`;
+  <button class="btn" onclick="saveBuy()">Omborga qo'shish${n ? ' · ' + (n + (S.f.imei && !ed ? 1 : 0)) + ' ta telefon' : ''}</button>`;
 };
-AFTER.oldim = function () { updImei(); updImei2(); if (S.f.focusImei) { S.f.focusImei = false; const el = $('imei'); if (el) el.focus(); } };
+AFTER.oldim = function () { updImei(); updImei2(); if (S.f.focusImei) { S.f.focusImei = false; const el = $('imei'); if (el) el.focus(); } if (S.f.scrollForm) { S.f.scrollForm = false; const h = $('buyForm'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); } };
 
 function buyCartRow(c, i) {
   const spec = [c.mem, c.batt ? '🔋' + c.batt + '%' : '', c.cond].filter(Boolean).join(' · ');
-  return `<div class="card col" style="gap:6px;padding:10px 12px"><div class="row between" style="gap:8px;align-items:flex-start"><div class="grow"><div style="font-weight:800">${i + 1}. ${esc(c.brand)} ${esc(c.model)}</div><div class="tiny">${spec ? esc(spec) + ' · ' : ''}IMEI ${esc(imeiPretty(c.imei))}${c.imei2 ? ' · 2: …' + esc(c.imei2.slice(-4)) : ''}${c.rebuy ? ' · qayta olindi' : ''}</div>${c.guess ? '<div class="tiny" style="color:var(--warn);font-weight:700">Model IMEI bo\'yicha topilmadi, formadagi model qo\'yildi — tekshiring</div>' : ''}</div><a onclick="S.f.cart.splice(${i},1);render()" style="font-size:13px;font-weight:700;color:var(--bad);white-space:nowrap">Olib tashlash</a></div>
-  <input class="inp" inputmode="decimal" autocomplete="off" value="${esc(c.price || '')}" placeholder="Narxi" oninput="fmtMoneyInput(this);S.f.cart[${i}].price=this.value;const t=$('btot');if(t)t.textContent=money(buyTotal(),S.f.cur)"></div>`;
+  const cur = buyCur(c), ed = S.f.editIdx === i;
+  return `<div class="card col${ed ? ' sel' : ''}" style="gap:6px;padding:10px 12px"><div class="row between" style="gap:8px;align-items:flex-start"><div class="grow"><div style="font-weight:800">${i + 1}. ${esc(c.brand)} ${esc(c.model)}</div><div class="tiny">${spec ? esc(spec) + ' · ' : ''}IMEI ${esc(imeiPretty(c.imei))}${c.imei2 ? ' · 2: …' + esc(c.imei2.slice(-4)) : ''}${c.rebuy ? ' · qayta olindi' : ''}</div>${c.guess ? '<div class="tiny" style="color:var(--warn);font-weight:700">Model IMEI bo\'yicha topilmadi, formadagi model qo\'yildi — tekshiring</div>' : ''}${ed ? '<div class="tiny" style="color:var(--gold-d);font-weight:700">Pastdagi formada tahrirlanmoqda</div>' : ''}</div>
+  <div class="col" style="gap:6px;align-items:flex-end"><a onclick="editBuyCart(${i})" style="font-size:13px;font-weight:700;white-space:nowrap">✏️ Tahrirlash</a><a onclick="delBuyCart(${i})" style="font-size:13px;font-weight:700;color:var(--bad);white-space:nowrap">Olib tashlash</a></div></div>
+  <div class="row" style="gap:8px;align-items:stretch"><input class="inp" style="flex:1;min-width:0" inputmode="decimal" autocomplete="off" value="${esc(c.price || '')}" placeholder="Narxi${cur === 'USD' ? ' $' : ' so\'m'}" oninput="fmtMoneyInput(this);S.f.cart[${i}].price=this.value;updBuyTot()"><div class="seg mini"><button class="${cur === 'USD' ? 'on' : ''}" onclick="setBuyCur(${i},'USD')">$</button><button class="${cur === 'SUM' ? 'on' : ''}" onclick="setBuyCur(${i},'SUM')">so'm</button></div></div>
+  <div id="bw${i}" class="tiny" style="color:var(--bad);font-weight:700">${esc(curWarn(numVal(c.price), cur, true))}</div></div>`;
 }
-function buyTotal() { return (S.f.cart || []).reduce((a, c) => a + numVal(c.price), 0); }
+// Savatdagi har telefon o'z valyutasida ($ yoki so'm); eski qoralamalarda cur yo'q — formadagi valyuta
+const buyCur = (c) => c.cur || S.f.cur || 'USD';
+function buySums() { const s = { USD: 0, SUM: 0 }; (S.f.cart || []).forEach(c => { s[buyCur(c) === 'SUM' ? 'SUM' : 'USD'] += numVal(c.price); }); s.USD = Math.round(s.USD * 100) / 100; return s; }
+function buyTotal() { const s = buySums(); return S.f.cur === 'SUM' ? s.SUM : s.USD; }
+function buyTotalTxt() { const s = buySums(); const t = [s.USD ? money(s.USD, 'USD') : '', s.SUM ? money(s.SUM, 'SUM') : ''].filter(Boolean).join(' + '); return t || money(0, S.f.cur); }
+function buyTotalEq() { const s = buySums(), r = formCtx().rate; return s.USD && s.SUM && r ? '≈ ' + money(Math.round((s.USD + s.SUM / r) * 100) / 100, 'USD') + ' (kurs ' + fmt(r) + ')' : ''; }
+function updBuyTot() {
+  const t = $('btot'); if (t) t.textContent = buyTotalTxt();
+  const e = $('btotEq'); if (e) e.textContent = buyTotalEq();
+  (S.f.cart || []).forEach((c, i) => { const w = $('bw' + i); if (w) w.textContent = curWarn(numVal(c.price), buyCur(c), true); });
+}
+function setBuyCur(i, cur) { const c = S.f.cart[i]; if (!c) return; c.cur = cur; render(); }
+function delBuyCart(i) {
+  const f = S.f; f.cart.splice(i, 1);
+  if (f.editIdx === i) { f.editIdx = null; clearBuyForm(); } else if (f.editIdx > i) f.editIdx--;
+  render();
+}
+function clearBuyForm() { const f = S.f; f.imei = ''; f.imei2 = ''; f.batt = ''; f.model = ''; f.mem = ''; f.price = ''; f.tacAuto = false; f._brSet = ''; f.rebuy = false; }
+/** Savatdagi telefonni pastdagi formaga olib, hamma maydonini tahrirlash */
+function editBuyCart(i) {
+  const f = S.f, c = f.cart[i]; if (!c) return;
+  if (f.editIdx == null && (f.imei || String(f.model || '').trim())) {
+    if (!confirm('Formada yozilayotgan telefon bor. U o\'chib, ' + (i + 1) + '-telefon tahrirga ochilsinmi?')) return;
+  }
+  f._preCur = f.editIdx == null ? f.cur : f._preCur;
+  Object.assign(f, { editIdx: i, brand: c.brand, model: c.model, mem: c.mem || '', batt: c.batt === '' || c.batt == null ? '' : String(c.batt), cond: c.cond || 'A/U', price: c.price || '', cur: buyCur(c), imei: c.imei, imei2: c.imei2 || '', rebuy: !!c.rebuy, tacAuto: false, _brSet: '', scrollForm: true });
+  render();
+}
+function saveBuyEdit() {
+  const f = S.f, i = f.editIdx; if (i == null || !f.cart[i]) return;
+  const it = buyItemFromForm(false, i); if (!it) return false;
+  f.cart[i] = it; f.editIdx = null; clearBuyForm(); if (f._preCur) f.cur = f._preCur; f._preCur = '';
+  haptic('success'); toast((i + 1) + '-telefon yangilandi ✅'); render(); return true;
+}
+function cancelBuyEdit() { const f = S.f; f.editIdx = null; clearBuyForm(); if (f._preCur) f.cur = f._preCur; f._preCur = ''; render(); }
 
 /** IMEI'ning birinchi 8 raqami (TAC) bo'yicha avval kiritilgan modelni topish — ilova o'zi o'rganadi */
 function tacFind(imei) {
@@ -1729,7 +1768,7 @@ function tacFill() {
 }
 
 /** Formadagi telefonni tekshirish (savat yoki bitta saqlash uchun) */
-function buyItemFromForm(quiet) {
+function buyItemFromForm(quiet, skip) {
   const f = S.f; const say = (m) => { if (!quiet) toast(m, true); return null; };
   if (!f.brand) return say('Brendni tanlang');
   if (!String(f.model || '').trim()) return say('Modelni yozing');
@@ -1740,12 +1779,12 @@ function buyItemFromForm(quiet) {
   if (i2 && stock().some(o => imeiIs(o, i2))) return say('IMEI 2 omborda bor');
   if (!numVal(f.price)) return say('Narxni kiriting');
   if (f.batt && (Number(f.batt) < 1 || Number(f.batt) > 100)) return say('Batareya 1 dan 100 gacha bo\'lsin');
-  const inCart = (f.cart || []).some(c => c.imei === f.imei || c.imei2 === f.imei || (i2 && (c.imei === i2 || c.imei2 === i2)));
+  const inCart = (f.cart || []).some((c, k) => k !== skip && (c.imei === f.imei || c.imei2 === f.imei || (i2 && (c.imei === i2 || c.imei2 === i2))));
   if (inCart) return say('Bu IMEI savatda bor');
   const same = S.d.olingan.filter(o => imeiIs(o, f.imei));
   if (same.some(o => o.status === 'Ombor')) return say('Bu IMEI omborda bor');
   if (same.length && !f.rebuy) return say('Bu IMEI avval sotilgan. “Qayta olinyaptimi?” ni yoqing');
-  return { brand: f.brand, model: f.model.trim(), imei: f.imei, imei2: i2, mem: memNorm(f.mem), batt: f.batt ? Number(f.batt) : '', cond: f.cond, price: f.price, rebuy: !!f.rebuy };
+  return { brand: f.brand, model: f.model.trim(), imei: f.imei, imei2: i2, mem: memNorm(f.mem), batt: f.batt ? Number(f.batt) : '', cond: f.cond, price: f.price, cur: f.cur === 'SUM' ? 'SUM' : 'USD', rebuy: !!f.rebuy };
 }
 function addBuyCart() {
   const it = buyItemFromForm(); if (!it) return;
@@ -1765,25 +1804,40 @@ function curWarn(v, cur, phone) {
 async function saveBuy() {
   const f = S.f; f.cart = f.cart || [];
   if (!formCtx().rate) return toast('Kurs kiritilmagan', true);
+  if (f.editIdx != null && !saveBuyEdit()) return;
   let items = f.cart.slice();
   if (f.imei || !items.length) { const it = buyItemFromForm(); if (!it) return; items.push(it); }
   const bad = items.findIndex(c => !numVal(c.price));
   if (bad >= 0) return toast((bad + 1) + '-telefonning narxini kiriting', true);
-  for (let i = 0; i < items.length; i++) { const w = curWarn(numVal(items[i].price), f.cur, true); if (w) return toast((items.length > 1 ? (i + 1) + '-telefon: ' : '') + w, true); }
-  const base = { cur: f.cur, from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', date: f.date || '' };
-  const list = items.map(c => ({ brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, cond: c.cond, price: numVal(c.price), rebuy: !!c.rebuy }));
-  const p = list.length === 1 ? Object.assign(base, list[0]) : Object.assign(base, { items: list });
+  for (let i = 0; i < items.length; i++) { const w = curWarn(numVal(items[i].price), buyCur(items[i]), true); if (w) return toast((items.length > 1 ? (i + 1) + '-telefon: ' : '') + w, true); }
+  const base = { from: f.client ? f.client.name : '', tel: f.client ? (f.client.tel || '') : '', client: clientSpec(f.client), note: f.note || '', date: f.date || '' };
+  const list = items.map(c => ({ brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, cond: c.cond, price: numVal(c.price), cur: buyCur(c) === 'SUM' ? 'SUM' : 'USD', rebuy: !!c.rebuy }));
+  // Valyuta bo'yicha guruh: har guruh bitta yozuv (backend xaridda bitta valyuta qabul qiladi)
+  const curs = []; list.forEach(c => { if (curs.indexOf(c.cur) < 0) curs.push(c.cur); });
+  const rows = [], savedCurs = []; let pending = false, done = 0;
   try {
-    const r = await call('buy', p);
-    toast(r.pending ? 'Ustoz tasdiqlashiga yuborildi' : (list.length > 1 ? list.length + ' ta telefon omborga qo\'shildi ✅' : 'Omborga qo\'shildi ✅'));
-    if (!r.pending) list.forEach(c => S.d.olingan.push({ t: Date.now(), brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, from: base.from, cur: base.cur, price: canCost() ? c.price : undefined, cond: c.cond, status: 'Ombor' }));
+    for (const cur of curs) {
+      const g = list.filter(c => c.cur === cur).map(c => { const x = Object.assign({}, c); delete x.cur; return x; });
+      const p = g.length === 1 ? Object.assign({}, base, { cur }, g[0]) : Object.assign({}, base, { cur, items: g });
+      const r = await call('buy', p);
+      if (r.pending) pending = true;
+      else g.forEach((c, k) => { S.d.olingan.push({ t: Date.now(), brand: c.brand, model: c.model, imei: c.imei, imei2: c.imei2, mem: c.mem, batt: c.batt, from: base.from, cur, price: canCost() ? c.price : undefined, cond: c.cond, status: 'Ombor' }); if (r.row) rows.push(Object.assign({ r: r.row + k, t: Date.now(), cur, rate: formCtx().rate }, c)); });
+      done += g.length; savedCurs.push(cur);
+    }
+    toast(pending ? 'Ustoz tasdiqlashiga yuborildi' : (list.length > 1 ? list.length + ' ta telefon omborga qo\'shildi ✅' : 'Omborga qo\'shildi ✅'));
     clearDraft('oldim'); bgReload();
-    if (!r.pending && r.row) {
-      const rc = { kind: 'olish', no: r.row - 2, t: Date.now(), client: base.from, tel: base.tel, cur: base.cur, price: r.sum || list.reduce((a, c) => a + c.price, 0), rate: formCtx().rate, items: list };
+    if (!pending && rows.length === list.length) {
+      const rc = olishRc(rows, base.from, base.tel); rc.items = list.map(c => Object.assign({}, c)); rc.t = Date.now();
       S.stack = ['home', 'ochek']; S.params = [{}, { rc }]; S.f = {}; render(); window.scrollTo(0, 0); haptic('success'); return;
     }
     tab('home');
   } catch (e) {
+    if (done) { // bir valyutadagilar saqlandi, qolgani savatda qoladi
+      f.cart = f.cart.filter(c => savedCurs.indexOf(buyCur(c) === 'SUM' ? 'SUM' : 'USD') < 0);
+      if (f.imei && savedCurs.indexOf(f.cur === 'SUM' ? 'SUM' : 'USD') >= 0) clearBuyForm();
+      f.editIdx = null; bgReload(); render();
+      return toast(done + ' ta saqlandi. Qolganida xato: ' + e.error, true);
+    }
     if (e.code === 'REBUY' && list.length === 1) { S.f.rebuy = false; updImei(); }
     toast(e.error, true);
   }
@@ -1804,7 +1858,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-f';
+const APP_VER = '12.18-g';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -1996,7 +2050,7 @@ function scanHit(codes) {
     if (!SCAN.multi) { f.imei = imei; if (g.imei2) f.imei2 = g.imei2; f.rebuy = false; tacFill(); closeScanner(); render(); toast('IMEI o\'qildi: …' + imei.slice(-4) + (g.imei2 ? ' (IMEI 2 ham)' : '')); return; }
     const m = tacFind(imei);
     const sold = S.d.olingan.some(o => imeiIs(o, imei));
-    const it = { brand: m ? m.brand : f.brand, model: m ? m.model : String(f.model || '').trim(), imei, imei2: g.imei2 || '', mem: m && m.mem ? m.mem : memNorm(f.mem), batt: '', cond: f.cond, price: f.price, rebuy: sold, guess: !m };
+    const it = { brand: m ? m.brand : f.brand, model: m ? m.model : String(f.model || '').trim(), imei, imei2: g.imei2 || '', mem: m && m.mem ? m.mem : memNorm(f.mem), batt: '', cond: f.cond, price: f.price, cur: f.cur === 'SUM' ? 'SUM' : 'USD', rebuy: sold, guess: !m };
     if (!it.brand || !it.model) { msg('…' + imei.slice(-4) + ' — modeli noma\'lum. Avval formaga brend va modelni yozing.'); delete SCAN.seen[imei]; any = false; return; }
     f.cart.push(it);
     msg('✓ ' + it.brand + ' ' + it.model + ' · …' + imei.slice(-4) + (g.imei2 ? ' + IMEI 2' : '') + (it.guess ? ' (model formadan — tekshiring)' : '') + (sold ? ' (avval sotilgan, qayta olindi)' : ''));
