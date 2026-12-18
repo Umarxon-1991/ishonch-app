@@ -1860,7 +1860,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-j';
+const APP_VER = '12.18-i';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2356,10 +2356,8 @@ SCREENS.varaqa = function (p) {
     <div class="row between"><span class="tiny">${lp[1]}</span><b style="color:var(--ok)">−${money(d.minus, d.base)}</b></div>
     <div class="row between" style="border-top:1px dashed var(--line2);padding-top:6px"><span style="font-weight:800">${esc(r.t)}</span><div class="col" style="gap:0;align-items:flex-end"><b style="font-size:18px;color:${r.c}">${r.v}</b>${eq(d.close) ? `<span class="tiny">${eq(d.close)}</span>` : ''}</div></div>
   </div>
-  ${varaqaBtns(tel, d.q)}
-  <div class="tiny" style="margin-top:-4px">Pastda varaqaning to'liq ko'rinishi ↓</div>
   <div class="receipt" id="varaqaBox"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(S.d.settings.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">HISOB VARAQASI · ${esc(pl)} · ${dmy(Date.now())}</div>
-  <div style="text-align:center"><div class="tiny">${d.q ? 'Kim bilan' : 'Mijoz'}</div><div style="font-weight:800">${esc(name)}</div>${tel ? `<div class="tiny" style="font-weight:700">${telPretty(tel)}</div>` : ''}</div>
+  <div class="kv"><span>${d.q ? 'Kim bilan' : 'Mijoz'}</span><span>${esc(name)}${tel ? ' · ' + telPretty(tel) : ''}</span></div>
   <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
   ${per ? `<div class="kv"><span>Davr boshida qoldiq</span><span>${d.open < 0 ? '−' : ''}${money(Math.abs(d.open), d.base)}</span></div>` : ''}
   ${rowsHtml || '<div class="empty" style="padding:10px">Bu davrda harakat yo\'q</div>'}
@@ -2371,48 +2369,11 @@ SCREENS.varaqa = function (p) {
   ${kr ? `<div class="tiny" style="text-align:right">kurs $1 = ${fmt(kr)} so'm</div>` : ''}
   ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
   <div class="tiny" style="text-align:center;margin-top:6px;opacity:.7">${brandWord()} orqali · @${BRAND_BOT}</div></div>
-  ${varaqaBtns(tel, d.q, true)}`;
+  ${tel ? `<button class="btn gold" onclick="varaqaSend(true)">Telegram orqali ${d.q ? 'unga' : 'mijozga'} yuborish</button>` : ''}
+  <button class="btn ghost" onclick="varaqaSend(false)">📥 O'zimning botimga saqlash (rasm)</button>
+  <button class="btn ghost" onclick="varaqaPrint()">🖨 Chop etish / PDF</button>
+  <div class="tiny">Botga kelgan rasmni mijozga forward qilish yoki telefondan chop etish mumkin. “Chop etish / PDF” kompyuterda (Telegram Desktop yoki brauzer) “PDF sifatida saqlash”ni ham beradi.</div>`;
 };
-const canPrint = () => !tg || /^(tdesktop|macos|web|weba|webk|unknown)$/.test(tg.platform || 'unknown');
-function varaqaBtns(tel, q, bottom) {
-  if (bottom) return `<div class="tiny">PDF botingizga fayl bo'lib keladi. Telefonda: faylni oching → ulashish (yoki ⋮) → <b>Chop etish / Print</b>. Uni mijozga forward qilsa ham bo'ladi.</div>${canPrint() ? `<button class="btn ghost" onclick="varaqaPrint()">🖨 Shu yerdan chop etish</button>` : ''}`;
-  return `<button class="btn gold" onclick="varaqaPdf(false)">📄 PDF qilib botimga yuborish</button>
-  <div class="row" style="gap:6px">${tel ? `<button class="btn sm" onclick="varaqaSend(true)">🖼 ${q ? 'Unga' : 'Mijozga'} rasm</button>` : ''}<button class="btn sm ghost" onclick="varaqaSend(false)">🖼 Botimga rasm</button>${tel ? `<button class="btn sm ghost" onclick="varaqaPdf(true)">📄 ${q ? 'Unga' : 'Mijozga'} PDF</button>` : ''}</div>`;
-}
-/** Oddiy PDF: har sahifa A4, ichida bitta JPEG rasm (kutubxonasiz) */
-function pdfFromCanvases(cs) {
-  const objs = []; const add = (s) => { objs.push(s); return objs.length; };
-  const kids = [];
-  const pagesId = 2; objs.push(null, null); // 1 catalog, 2 pages
-  cs.forEach(c => {
-    const jpg = atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]);
-    const PW = 595, PH = 842, M = 36, sc = Math.min((PW - 2 * M) / c.width, (PH - 2 * M) / c.height);
-    const w = (c.width * sc).toFixed(2), h = (c.height * sc).toFixed(2), x = ((PW - c.width * sc) / 2).toFixed(2), y = (PH - M - c.height * sc).toFixed(2);
-    const img = add(`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n${jpg}\nendstream`);
-    const cnt = `q ${w} 0 0 ${h} ${x} ${y} cm /Im0 Do Q`;
-    const ct = add(`<< /Length ${cnt.length} >>\nstream\n${cnt}\nendstream`);
-    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${img} 0 R >> >> /Contents ${ct} 0 R >>`));
-  });
-  objs[0] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objs[1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
-  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const off = [];
-  objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
-  const xref = out.length;
-  out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
-  out += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
-  return 'data:application/pdf;base64,' + btoa(out);
-}
-async function varaqaPdf(toClient) {
-  const v = S.f.vd; if (!v) return;
-  try {
-    toast('PDF tayyorlanmoqda…');
-    const pdf = pdfFromCanvases(varaqaPngs(16, true));
-    const fname = 'Hisob varaqasi ' + v.name + ' ' + dmy(Date.now());
-    const r = await call('sendReceipt', { pdf, fname, no: v.name + ' · ' + v.pl, tel: v.tel, toClient, kind: 'varaqa' });
-    if (r.sentTo === 'client') toast('PDF mijozga yuborildi ✅');
-    else toast(toClient ? 'Botga ulanmagan — PDF sizga yuborildi, uni forward qiling' : 'PDF botda sizga yuborildi. Ochib, Chop etish (Print) ni bosing');
-  } catch (e) { toast(e.error || 'Yuborilmadi', true); }
-}
 function varaqaPrint() {
   document.body.classList.add('printing');
   const done = () => document.body.classList.remove('printing');
@@ -2420,9 +2381,9 @@ function varaqaPrint() {
   try { window.print(); } catch (e) { done(); toast('Bu yerda chop etib bo\'lmadi. Rasmni botga saqlab, o\'sha yerdan chop eting.', true); }
 }
 /** Rasm(lar): har birida 22 tagacha qator */
-function varaqaPngs(perPage, asCanvas) {
+function varaqaPngs() {
   const v = S.f.vd; const d = varaqaData(v.book, v.label, v.a, v.b); const r = varaqaRest(d, v.name);
-  const PER = perPage || 22, n = Math.max(1, Math.ceil(d.rows.length / PER)), out = [], st = S.d.settings, W = 720;
+  const PER = 22, n = Math.max(1, Math.ceil(d.rows.length / PER)), out = [], st = S.d.settings, W = 720;
   const kr = (currentRate() || {}).v || 0, oc = d.base === 'USD' ? 'SUM' : 'USD';
   const lp = d.q ? ['Biz oldik', 'Biz qaytardik'] : ['Oldi (qarzga)', 'Berdi (to\'ladi)'];
   for (let k = 0; k < n; k++) {
@@ -2455,10 +2416,10 @@ function varaqaPngs(perPage, asCanvas) {
       L(d.close ? r.t + (kr ? ' · ≈ ' + money(curConv(Math.abs(d.close), d.base, oc, kr), oc) : '') : 'Hisob yopiq', y, '700 20px', '#6B655C', 'right'); y += 30;
       if (kr) { L('kurs $1 = ' + fmt(kr) + ' so\'m', y, '500 18px', '#9A9284', 'right'); y += 34; }
       y += 20;
-    } else { L('Davomi ' + (k + 2) + '/' + n + (asCanvas ? '-sahifada →' : '-rasmda →'), y + 10, '700 22px', '#6B655C', 'center'); y += 50; }
+    } else { L('Davomi ' + (k + 2) + '/' + n + '-rasmda →', y + 10, '700 22px', '#6B655C', 'center'); y += 50; }
     if (sellerLine()) { L(sellerLine(), y, '600 21px', '#1C1A17', 'center'); y += 40; }
     L('DökOndor orqali · t.me/' + BRAND_BOT, y, '600 18px', '#9A9284', 'center');
-    out.push(asCanvas ? c : c.toDataURL('image/png'));
+    out.push(c.toDataURL('image/png'));
   }
   return out;
 }
@@ -2466,7 +2427,7 @@ async function varaqaSend(toClient) {
   const v = S.f.vd; if (!v) return;
   try {
     const pngs = varaqaPngs(); let r;
-    for (let i = 0; i < pngs.length; i++) r = await call('sendReceipt', { png: pngs[i], no: v.name + ' · ' + v.pl + (pngs.length > 1 ? ' (' + (i + 1) + '/' + pngs.length + ')' : ''), tel: v.tel, toClient, kind: 'varaqa' });
+    for (let i = 0; i < pngs.length; i++) r = await call('sendReceipt', { png: pngs[i], no: 'hisob varaqasi' + (pngs.length > 1 ? ' (' + (i + 1) + '/' + pngs.length + ')' : ''), tel: v.tel, toClient, kind: v.book });
     if (r.sentTo === 'client') toast('Hisob varaqasi yuborildi ✅');
     else toast(toClient ? 'Botga ulanmagan — varaqa sizga yuborildi, uni forward qiling' : 'Varaqa botda sizga yuborildi');
   } catch (e) { toast(e.error || 'Yuborilmadi', true); }
