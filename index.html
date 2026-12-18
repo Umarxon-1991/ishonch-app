@@ -30,6 +30,8 @@ a{color:var(--gold-d)}
 .logo{width:44px;height:44px;border-radius:14px;background:var(--ink);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex-shrink:0}
 .ratecard{background:#fff;border:2px solid var(--gold);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink)}
 .pill{font-size:13px;font-weight:800;padding:10px 12px;border-radius:12px;background:var(--ink);color:var(--cream);border:0;white-space:nowrap}
+.nzbar{background:#EEF6EF;border:1px solid #CFE3D2;border-radius:16px;padding:9px 12px;display:flex;align-items:center;gap:10px;width:100%;text-align:left;color:var(--ink)}
+.conv{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .act{background:#fff;border:1px solid var(--line);border-radius:16px;padding:11px 12px;color:var(--ink);display:flex;flex-direction:column;gap:3px;text-align:left}
 .act .hd{display:flex;align-items:center;gap:7px}.act .hd svg{width:21px;height:21px;flex:none}
@@ -407,6 +409,82 @@ function homeCard() {
   return `<div class="card row" style="gap:10px;padding:12px 14px"><div style="font-size:26px">📲</div><div class="grow"><div class="h2" style="font-size:15px">Ilovani telefon ekraniga qo'shing</div><div class="tiny">Telegramga kirmasdan bir bosishda ochiladi</div></div><button class="btn gold" style="width:auto;padding:10px 14px" onclick="addHome()">Qo'shish</button><button aria-label="Yopish" style="border:0;background:transparent;font-size:18px;color:#9a958c;padding:4px" onclick="localStorage.setItem('hsHide','1');render()">✕</button></div>`;
 }
 
+// ───────────── Namoz vaqtlari (O'zbekiston musulmonlari idorasi taqvimi usuli, islom.uz bilan bir xil) ─────────────
+// Toshkent uchun astronomik hisob (bomdod 15.5°, xufton 15°+3 daq, shom = quyosh botishi+4 daq, asr Hanafiy),
+// boshqa shaharlar Toshkentdan daqiqa farqi bilan (rasmiy taqvim kabi). Internet kerak emas.
+const NZ_REG = [
+  ['Toshkent shahri', [['Toshkent', 0]]],
+  ['Toshkent viloyati', [['Chirchiq', 69.58], ['Angren', 70.14], ['Olmaliq', 69.60], ['Ohangaron', 69.64], ['Bekobod', 69.22], ['Nurafshon', 69.36], ['Yangiyo\'l', 69.05], ['Parkent', 69.68], ['G\'azalkent', 69.77]]],
+  ['Andijon viloyati', [['Andijon', -12], ['Asaka', 72.24], ['Xonobod', 72.98], ['Shahrixon', 72.15]]],
+  ['Namangan viloyati', [['Namangan', -10], ['Chust', 71.24], ['Pop', 71.11], ['Kosonsoy', 71.55], ['Uchqo\'rg\'on', 72.07]]],
+  ['Farg\'ona viloyati', [['Farg\'ona', -10], ['Qo\'qon', 70.94], ['Marg\'ilon', 71.72], ['Quva', 72.07], ['Rishton', 71.28], ['Beshariq', 70.61]]],
+  ['Sirdaryo viloyati', [['Guliston', 2], ['Yangiyer', 68.82], ['Shirin', 69.03], ['Sirdaryo', 68.66]]],
+  ['Jizzax viloyati', [['Jizzax', 6], ['Zomin', 68.40], ['G\'allaorol', 67.59]]],
+  ['Samarqand viloyati', [['Samarqand', 9], ['Kattaqo\'rg\'on', 66.26], ['Urgut', 67.24]]],
+  ['Qashqadaryo viloyati', [['Qarshi', 14], ['Shahrisabz', 66.83], ['G\'uzor', 66.25], ['Muborak', 64.96]]],
+  ['Surxondaryo viloyati', [['Termiz', 8], ['Denov', 67.90], ['Sherobod', 67.25], ['Boysun', 67.20], ['Sho\'rchi', 67.79]]],
+  ['Navoiy viloyati', [['Navoiy', 15], ['Zarafshon', 64.20], ['Uchquduq', 63.56], ['Nurota', 65.69]]],
+  ['Buxoro viloyati', [['Buxoro', 19], ['G\'ijduvon', 64.68], ['Kogon', 64.55], ['Qorako\'l', 63.85]]],
+  ['Xorazm viloyati', [['Urganch', 34], ['Xiva', 60.36], ['Hazorasp', 61.07]]],
+  ['Qoraqalpog\'iston', [['Nukus', 39], ['Qo\'ng\'irot', 58.90], ['Mo\'ynoq', 58.97], ['Beruniy', 60.75], ['To\'rtko\'l', 61.00], ['Chimboy', 59.78], ['Xo\'jayli', 59.45]]],
+];
+// qiymat 40 dan kichik bo'lsa — rasmiy daqiqa farqi, aks holda uzunlik (Toshkentdan farq = 4 daq / gradus)
+function nzShift(city) { for (const g of NZ_REG) for (const c of g[1]) if (c[0] === city) return c[1] > 40 ? Math.round((69.2797 - c[1]) * 4) : c[1]; return 0; }
+const NZ_NAMES = [['bomdod', 'Bomdod'], ['quyosh', 'Quyosh'], ['peshin', 'Peshin'], ['asr', 'Asr'], ['shom', 'Shom'], ['xufton', 'Xufton']];
+function nzOn() { return localStorage.getItem(NS + 'nzOff') !== '1'; }
+function nzCity() { const c = localStorage.getItem(NS + 'nzCity'); return c && NZ_REG.some(g => g[1].some(x => x[0] === c)) ? c : 'Toshkent'; }
+/** key 'YYYY-MM-DD' (Toshkent kuni) uchun {bomdod: daqiqa, ...} (kun boshidan, Toshkent vaqti) */
+function nzDay(key, city) {
+  const R = Math.PI / 180, lat = 41.3111, lng = 69.2797, tz = 5;
+  const [y0, m0, d0] = key.split('-').map(Number);
+  let y = y0, m = m0; if (m <= 2) { y--; m += 12; }
+  const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+  const jd = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d0 + B - 1524.5 - lng / 360;
+  const sun = (t) => { const d = jd + t / 24 - 2451545; const g = (357.529 + 0.98560028 * d) % 360, q = (280.459 + 0.98564736 * d) % 360;
+    const L = (q + 1.915 * Math.sin(g * R) + 0.02 * Math.sin(2 * g * R)) % 360, e = 23.439 - 0.00000036 * d;
+    const ra = Math.atan2(Math.cos(e * R) * Math.sin(L * R), Math.cos(L * R)) / R / 15;
+    let eq = q / 15 - (((ra % 24) + 24) % 24); eq = (((eq + 12) % 24) + 24) % 24 - 12;
+    return { dec: Math.asin(Math.sin(e * R) * Math.sin(L * R)) / R, eq }; };
+  const noon = (t) => (((12 - sun(t).eq) % 24) + 24) % 24;
+  const ha = (ang, t, ccw) => { const s = sun(t); const x = (-Math.sin(ang * R) - Math.sin(s.dec * R) * Math.sin(lat * R)) / (Math.cos(s.dec * R) * Math.cos(lat * R));
+    const h = Math.acos(Math.max(-1, Math.min(1, x))) / R / 15; return noon(t) + (ccw ? -h : h); };
+  const asr = (t) => { const s = sun(t); return ha(-Math.atan(1 / (2 + Math.tan(Math.abs(lat - s.dec) * R))) / R, t); };
+  let T = { bomdod: 5, quyosh: 6, peshin: 12, asr: 13, shom: 18, xufton: 18 };
+  for (let i = 0; i < 2; i++) { const p = T; T = { bomdod: ha(15.5, p.bomdod, 1), quyosh: ha(0.833, p.quyosh, 1), peshin: noon(p.peshin), asr: asr(p.asr), shom: ha(0.833, p.shom), xufton: ha(15, p.xufton) }; }
+  const add = { shom: 4, xufton: 3 }, sh = nzShift(city || nzCity()), adj = (tz - lng / 15) * 60, out = {};
+  for (const k in T) out[k] = Math.round(T[k] * 60 + adj + (add[k] || 0)) + sh;
+  return out;
+}
+function nzNowT() { const d = new Date(Date.now() + 5 * 3600000); return { key: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60 }; }
+function nzHm(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function nzNext() {
+  const n = nzNowT(); const t = nzDay(n.key);
+  for (const [k, nm] of NZ_NAMES) if (t[k] > n.min) return { k, nm, at: t[k], left: t[k] - n.min, t };
+  const tk = new Date(Date.parse(n.key) + 86400000).toISOString().slice(0, 10); const t2 = nzDay(tk);
+  return { k: 'bomdod', nm: 'Bomdod', at: t2.bomdod, left: t2.bomdod + 1440 - n.min, t, tomorrow: true };
+}
+function nzLeft(min) { const m = Math.max(1, Math.ceil(min)); const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' soat ' : '') + (r || !h ? r + ' daqiqa' : ''); }
+function nzBarHtml() {
+  const x = nzNext();
+  const what = x.k === 'quyosh' ? 'Quyosh chiqishiga' : x.nm + ' namoziga';
+  return `<span style="font-size:20px">🕌</span><div class="grow"><div style="font-weight:800;font-size:14px">${what} ${nzLeft(x.left)}</div><div class="tiny">${esc(nzCity())} · ${x.nm} ${nzHm(x.at)}${x.tomorrow ? ' (ertaga)' : ''}</div></div><span class="tiny" style="font-weight:700">Vaqtlar ›</span>`;
+}
+function namozBar() {
+  if (!nzOn()) return '';
+  return `<button id="namozBar" class="nzbar" onclick="namozSheet()">${nzBarHtml()}</button>`;
+}
+function namozSheet() {
+  const x = nzNext(), t = x.t, city = nzCity();
+  const opts = NZ_REG.map(g => `<optgroup label="${g[0]}">${g[1].map(c => `<option${c[0] === city ? ' selected' : ''}>${c[0]}</option>`).join('')}</optgroup>`).join('');
+  openSheet(`<div class="h2">🕌 Namoz vaqtlari · bugun</div>
+  <label class="f">Hudud<select class="inp" onchange="localStorage.setItem(NS+'nzCity',this.value);namozSheet();if(cur()==='home'||cur()==='sozlamalar')render()">${opts}</select></label>
+  <div class="card" style="padding:4px 14px">${NZ_NAMES.map(([k, nm]) => { const on = !x.tomorrow && x.k === k; return `<div class="setrow" style="${on ? 'font-weight:800;color:var(--ok)' : ''}"><div class="grow">${nm}${k === 'bomdod' ? ' <span class="tiny">(saharlik tugashi)</span>' : k === 'shom' ? ' <span class="tiny">(iftorlik)</span>' : ''}</div><b>${nzHm(t[k])}</b>${on ? '<span class="badge b-sale">keyingi</span>' : ''}</div>`; }).join('')}</div>
+  <button class="setrow" onclick="localStorage.setItem(NS+'nzOff',nzOn()?'1':'0');namozSheet();render()"><div class="grow">Bugun ekranida ko'rsatish<div class="tiny">Keyingi namozgacha qolgan vaqt</div></div><span class="switch ${nzOn() ? 'on' : ''}"></span></button>
+  <div class="tiny">O'zbekiston musulmonlari idorasi taqvimi (islom.uz) usulida hisoblanadi, 1 daqiqagacha farq bo'lishi mumkin. Internet kerak emas.</div>
+  <button class="btn ghost" onclick="closeSheet()">Yopish</button>`);
+}
+setInterval(() => { const el = $('namozBar'); if (el && document.visibilityState === 'visible') el.innerHTML = nzBarHtml(); }, 20000);
+
 // ───────────── Ma'lumot hisob-kitoblari ─────────────
 function todayRates() { return S.d.rates.filter(r => dk(r.t) === today()); }
 function hasRateToday() { return todayRates().length > 0; }
@@ -601,6 +679,7 @@ SCREENS.home = function () {
   return `
   <div class="row between"><div class="row"><div class="logo">${esc(initials(S.d.settings.shopName))}</div><div><div class="sub">${longDate(today())}</div><div style="font-size:18px;font-weight:800">${esc(S.d.settings.shopName)}</div></div></div>
   <div class="row" style="gap:8px"><button class="iconbtn" onclick="go('tarix')" aria-label="IMEI tarixi">${ICON.search}</button><button class="iconbtn" onclick="go('sozlamalar')" aria-label="Sozlamalar">${ICON.gear}</button></div></div>
+  ${namozBar()}
   ${rateBlock()}
   <div class="dark"><div class="row between"><span class="sub">Bugungi sof foyda</span>${curToggle(true)}</div>
     <div class="big ${pnCls(net.u)}">${profitStr(net.u, net.z)}</div>
@@ -825,6 +904,7 @@ function shogirdHome() {
   const typeName = { buy: 'Olindi', sell: 'Sotuv', nasiya: 'Nasiya', expense: 'Xarajat' };
   return `
   <div class="row"><div class="logo">${esc(initials(S.d.me.name))}</div><div class="grow"><div class="sub">Assalomu alaykum,</div><div style="font-size:18px;font-weight:800">${esc(S.d.me.name)}</div></div><span class="badge b-gray">Shogird</span></div>
+  ${namozBar()}
   ${rateBlock()}
   <div class="dark"><div class="sub">Bugun men kiritganlar</div><div class="big">${todayLog.length} <span style="font-size:15px;font-weight:600;color:var(--mut2)">yozuv</span></div>
   <div class="row" style="gap:8px"><div class="tile"><div class="l">Tasdiqlandi</div><div class="v" style="color:var(--ok-dk)">${cnt('ok')}</div></div><div class="tile"><div class="l">Kutilmoqda</div><div class="v" style="color:var(--gold)">${cnt('wait')}</div></div><div class="tile"><div class="l">Rad etildi</div><div class="v" style="color:var(--bad-dk)">${cnt('rej')}</div></div></div></div>
@@ -842,12 +922,37 @@ SCREENS.kurs = function () {
   return `${header('Dollar kursi', 'Kuniga bir necha marta yangilash mumkin')}
   ${isOwner() ? `<div class="col"><div class="tiny" style="font-weight:700">Qaysi kun uchun?</div><div class="seg"><button class="${other ? '' : 'on'}" onclick="S.f.date='';render()">Bugun</button><button class="${other ? 'on' : ''}" onclick="S.f.date=addDays(today(),-1);render()">Boshqa sana</button></div>
   ${other ? `<input class="inp" type="date" max="${today()}" value="${key}" onchange="S.f.date=this.value;render()">` : ''}</div>` : ''}
-  <label class="f">Yangi kurs: $1 =<div class="row"><input id="rv" class="inp big" inputmode="numeric" placeholder="12 060" autocomplete="off" oninput="this.value=fmtInput(this.value)"><span class="h2">so'm</span></div></label>
+  <label class="f">Yangi kurs: $1 =<div class="row"><input id="rv" class="inp big" inputmode="numeric" placeholder="12 060" autocomplete="off" oninput="this.value=fmtInput(this.value);convCalc()"><span class="h2">so'm</span></div></label>
   <div class="card tiny">Saqlangan vaqtdan boshlab barcha yangi yozuvlar (oldim, sotdim, nasiya, xarajat) shu kurs bilan yoziladi. Oldingi yozuvlar o'z kursida qoladi.${isOwner() ? ' Boshqa sana tanlansa, o\'sha kunga kiritilgan yozuvlar o\'sha kunning kursini oladi. Xato kursni tuzatish yoki o\'chirish uchun pastdagi ro\'yxatda uni bosing.' : ''}</div>
   <button class="btn" onclick="saveRate()">Kursni saqlash</button>
+  ${convCard()}
   <div class="h2">${other ? keyToDmy(key) + ' kurslari' : 'Bugungi kurslar'}</div>
   <div class="col">${list.length ? list.map((r, i) => `<${isOwner() ? `button onclick="rateSheet(${r.t},${r.v})"` : 'div'} class="item"><div class="h2" style="width:52px">${dk(r.t) === key && hm(r.t) !== '00:00' ? hm(r.t) : '—'}</div><div class="grow"><div class="t">$1 = ${fmt(r.v)} so'm</div><div class="m">${esc(r.who || '')}${isOwner() ? ' · tuzatish / o\'chirish' : ''}</div></div>${i === 0 ? '<span class="badge b-sale">Amalda</span>' : '<span class="badge b-gray">Eski</span>'}</${isOwner() ? 'button' : 'div'}>`).join('') : '<div class="empty">Bu kunga kurs kiritilmagan</div>'}</div>`;
 };
+
+// ── Konvertor (Kurs ekranida): so'm ⇄ $ ──
+function convRate() { const t = $('rv') && numVal($('rv').value); if (t >= 5000 && t <= 50000) return { v: t, typed: true }; const r = currentRate(); return r ? { v: r.v } : null; }
+function convCard() {
+  return `<div class="card col" style="gap:10px"><div class="row between"><div class="h2">💱 Konvertor</div><div class="tiny" id="cvr"></div></div>
+  ${(() => { const U = `<input id="cvu" class="inp big" inputmode="decimal" placeholder="Dollar" autocomplete="off" oninput="fmtMoneyInput(this);convCalc('u')"><b>$</b>`, Z = `<input id="cvz" class="inp big" inputmode="numeric" placeholder="So'm" autocomplete="off" oninput="this.value=fmtInput(this.value);convCalc('z')"><b>so'm</b>`, zTop = localStorage.getItem(NS + 'cvTop') === 'z';
+    return `<div class="conv">${zTop ? Z : U}<div style="grid-column:1/3;display:flex;align-items:center;gap:8px"><div class="tiny" style="flex:1">${zTop ? 'So\'mdan dollarga' : 'Dollardan so\'mga'}</div><button class="pill" onclick="convSwap()" aria-label="Almashtirish">⇅ Almashtirish</button></div>${zTop ? U : Z}</div>`; })()}
+  <div class="tiny">Istalgan maydonga yozing, ikkinchisi o'zi hisoblanadi. Hech narsa saqlanmaydi.</div></div>`;
+}
+function convSwap() {
+  const zTop = localStorage.getItem(NS + 'cvTop') === 'z', u = $('cvu').value, z = $('cvz').value, rv = $('rv').value;
+  localStorage.setItem(NS + 'cvTop', zTop ? 'u' : 'z'); render();
+  $('rv').value = rv; $('cvu').value = u; $('cvz').value = z; convCalc(zTop ? 'u' : 'z'); const el = $(zTop ? 'cvu' : 'cvz'); el.focus();
+}
+function convCalc(from) {
+  const u = $('cvu'), z = $('cvz'), lab = $('cvr'); if (!u || !z) return;
+  const r = convRate();
+  if (lab) lab.textContent = r ? (r.typed ? 'yozilgan kurs' : 'kurs') + ': ' + fmt(r.v) : 'kurs yo\'q';
+  if (!r) return;
+  if (!from) from = u.dataset.last || 'u';
+  u.dataset.last = from;
+  if (from === 'u') { const v = numVal(u.value); z.value = u.value ? fmt(Math.round(v * r.v)) : ''; }
+  else { const v = numVal(z.value); if (!z.value) { u.value = ''; return; } const d = Math.round(v / r.v * 100) / 100; const [i, c] = d.toFixed(2).split('.'); u.value = fmt(Number(i)) + (c !== '00' ? ',' + c : ''); }
+}
 // Kursni tuzatish / o'chirish (faqat egasi, istalgan kun)
 async function rateSheet(t, v) {
   const when = hm(t) !== '00:00' ? dmy(t) + ' ' + hm(t) : dmy(t);
@@ -1645,7 +1750,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.13-zk';
+const APP_VER = '12.18-b';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2636,6 +2741,7 @@ SCREENS.sozlamalar = function () {
   </div>
   <div class="sect">TELEFON</div>
   <div class="card" style="padding:2px 14px">
+    <button class="setrow" onclick="namozSheet()"><div class="grow">🕌 Namoz vaqtlari<div class="tiny">${nzOn() ? 'Bugun ekranida ko\'rinadi' : 'O\'chirilgan'} · ${esc(nzCity())}</div></div><span class="switch ${nzOn() ? 'on' : ''}" onclick="event.stopPropagation();localStorage.setItem(NS+'nzOff',nzOn()?'1':'0');render()"></span></button>
     <button class="setrow" onclick="addHome()"><div class="grow">📲 Telefon ekraniga qo'shish</div><b>${HS === 'added' ? 'Qo\'shilgan' : ''}</b>${ICON.chev}</button>
   </div>
   <div class="sect">OBUNA</div>
@@ -2861,6 +2967,7 @@ setInterval(() => {
   }
 }, 60000);
 
+if (!AFTER.kurs) AFTER.kurs = () => convCalc();
 start();
 
 ['home', 'sozlamalar'].forEach(k => { const f = SCREENS[k]; if (f) SCREENS[k] = function () { return f.apply(this, arguments) + brandFoot(); }; });
