@@ -1374,12 +1374,14 @@ function mvRc(book, x) {
   if (d) { const k = rc.kurs; const add = (MV[x.amal] ? MV[x.amal].s : 0) * (x.cur === d.base ? rc.price : curConv(rc.price, x.cur, d.base, k)); rc.base = d.base; rc.prev = d.prev; rc.rest = d.base === 'USD' ? Math.round((d.prev + add) * 100) / 100 : Math.round(d.prev + add); }
   return rc;
 }
+/** Oldingi qoldiq yorlig'i: manfiy bo'lsa bu qarz emas, ortiqcha to'lov */
+function prevLabel(prev, q) { return prev < 0 ? (q ? 'Oldin ortiqcha qaytarganim' : 'Oldin ortiqcha to\'lagan') : (q ? 'Oldingi qarzim' : 'Oldingi qarzi'); }
 function harakatLines(rc) {
   const l = [], kr = rc.kurs || 0, oc = (c) => c === 'USD' ? 'SUM' : 'USD', q = rc.book === 'qarz';
   const eq = (v, c) => kr ? '≈ ' + money(curConv(Math.abs(v), c, oc(c), kr), oc(c)) : '';
   const party = q ? (MV[rc.amal] && MV[rc.amal].s < 0 ? 'Kimga' : 'Kimdan') : 'Mijoz';
   if (rc.client) l.push([party, rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
-  if (rc.base && rc.prev) { l.push([q ? 'Oldingi qarzim' : 'Oldingi qarzi', money(Math.abs(rc.prev), rc.base)]); if (kr) l.push(['', eq(rc.prev, rc.base), 'sub']); }
+  if (rc.base && rc.prev) { l.push([prevLabel(rc.prev, q), money(Math.abs(rc.prev), rc.base)]); if (kr) l.push(['', eq(rc.prev, rc.base), 'sub']); }
   l.push([(MV[rc.amal] || {}).t || rc.amal, money(rc.price, rc.cur)]); if (kr) l.push(['', eq(rc.price, rc.cur), 'sub']);
   if (rc.base) {
     if (rc.rest > 0) { l.push([q ? 'QOLGAN QARZIM' : 'UMUMIY QARZI', money(rc.rest, rc.base), 'big']); if (kr) l.push(['', eq(rc.rest, rc.base), 'sub']); }
@@ -1430,7 +1432,7 @@ function tolovLines(rc) {
   const l = [], kr = rc.kurs || 0, oc = (c) => c === 'USD' ? 'SUM' : 'USD';
   const eq = (v, c) => kr ? '≈ ' + money(curConv(Math.abs(v), c, oc(c), kr), oc(c)) : '';
   if (rc.client) l.push(['Mijoz', rc.client + (rc.tel ? ' · ' + telPretty(rc.tel) : '')]);
-  l.push(['Oldingi qarzi', money(Math.abs(rc.prev), rc.base)]); if (kr) l.push(['', eq(rc.prev, rc.base), 'sub']);
+  l.push([prevLabel(rc.prev, false), money(Math.abs(rc.prev), rc.base)]); if (kr) l.push(['', eq(rc.prev, rc.base), 'sub']);
   l.push(['To\'landi', money(rc.price, rc.cur)]); if (kr) l.push(['', eq(rc.price, rc.cur), 'sub']);
   if (rc.rest > 0) { l.push(['QOLGAN QARZI', money(rc.rest, rc.base), 'big']); if (kr) l.push(['', eq(rc.rest, rc.base), 'sub']); if (rc.due) l.push(['Keyingi to\'lov muddati', dmy(rc.due)]); }
   else if (rc.rest < 0) l.push(['Ortiqcha to\'landi', money(-rc.rest, rc.base), 'big']);
@@ -1802,7 +1804,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-e';
+const APP_VER = '12.18-f';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
