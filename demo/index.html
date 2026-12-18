@@ -1860,7 +1860,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-k';
+const APP_VER = '12.18-l';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2344,7 +2344,7 @@ SCREENS.varaqa = function (p) {
   const eq = (v) => kr && v ? '≈ ' + money(curConv(Math.abs(v), d.base, oc, kr), oc) : '';
   const lp = d.q ? ['Biz oldik', 'Biz qaytardik'] : ['Oldi (qarzga)', 'Berdi (to\'ladi)'];
   const per = f.p !== 'all';
-  S.f.vd = { book: p.book, label: p.label, name, tel, a, b, pl };
+  S.f.vd = { book: p.book, label: p.label, name, tel, a, b, pl, list: !!f.vl };
   const rowsHtml = d.rows.map(x => `<div class="vrow"><div class="vd">${dm(x.t)}<span>.${dk(x.t).slice(2, 4)}</span></div><div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.what)}</div>${x.note ? `<div class="tiny" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.note)}</div>` : ''}${x.cur !== d.base ? `<div class="tiny">${money(x.sum, x.cur)} → ${money(x.v, d.base)}</div>` : ''}</div><div class="col" style="gap:0;align-items:flex-end"><b style="color:${x.s > 0 ? 'var(--bad)' : 'var(--ok)'}">${x.s > 0 ? '+' : '−'}${money(x.v, d.base)}</b><span class="tiny">qoldiq ${x.bal < 0 ? '−' : ''}${money(Math.abs(x.bal), d.base)}</span></div></div>`).join('');
   return `${header('Hisob varaqasi', esc(name) + (tel ? ' · ' + telPretty(tel) : ''))}
   <div class="chips">${[['all', 'Hammasi'], ['oy', 'Shu oy'], ['otgan', 'O\'tgan oy'], ['dan', 'Dan–Gacha']].map(x => `<button class="chip ${f.p === x[0] ? 'on' : ''}" onclick="S.f.p='${x[0]}';render()">${x[1]}</button>`).join('')}</div>
@@ -2356,6 +2356,7 @@ SCREENS.varaqa = function (p) {
     <div class="row between"><span class="tiny">${lp[1]}</span><b style="color:var(--ok)">−${money(d.minus, d.base)}</b></div>
     <div class="row between" style="border-top:1px dashed var(--line2);padding-top:6px"><span style="font-weight:800">${esc(r.t)}</span><div class="col" style="gap:0;align-items:flex-end"><b style="font-size:18px;color:${r.c}">${r.v}</b>${eq(d.close) ? `<span class="tiny">${eq(d.close)}</span>` : ''}</div></div>
   </div>
+  <div class="row between" style="gap:8px"><span class="tiny" style="font-weight:700">Chekda oldi-berdilar ro'yxati${d.rows.length ? ' (' + d.rows.length + ' ta)' : ''}</span><div class="seg mini"><button class="${f.vl ? '' : 'on'}" onclick="S.f.vl=0;render()">Faqat jami</button><button class="${f.vl ? 'on' : ''}" onclick="S.f.vl=1;render()">Ro'yxat ham</button></div></div>
   <div class="receipt" id="varaqaBox"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(S.d.settings.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">HISOB VARAQASI · ${esc(pl)} · ${dmy(Date.now())}</div>
   <div class="kv"><span>${d.q ? 'Kim bilan' : 'Mijoz'}</span><span>${esc(name)}${tel ? ' · ' + telPretty(tel) : ''}</span></div>
   <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
@@ -2366,8 +2367,8 @@ SCREENS.varaqa = function (p) {
   <div class="kv" style="font-size:17px"><span style="font-weight:800;color:var(--ink)">${esc(r.t)}</span><span style="font-weight:800;color:${r.c}">${r.v}</span></div>
   ${eq(d.close) ? `<div class="tiny" style="text-align:right;margin-top:-6px">${eq(d.close)}</div>` : ''}
   <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
-  ${rowsHtml || '<div class="empty" style="padding:10px">Bu davrda harakat yo\'q</div>'}
-  <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
+  ${f.vl ? `${rowsHtml || '<div class="empty" style="padding:10px">Bu davrda harakat yo\'q</div>'}
+  <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>` : ''}
   ${kr ? `<div class="tiny" style="text-align:right">kurs $1 = ${fmt(kr)} so'm</div>` : ''}
   ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
   <div class="tiny" style="text-align:center;margin-top:6px;opacity:.7">${brandWord()} orqali · @${BRAND_BOT}</div></div>
@@ -2384,13 +2385,14 @@ function varaqaPrint() {
 /** Rasm(lar): har birida 22 tagacha qator */
 function varaqaPngs() {
   const v = S.f.vd; const d = varaqaData(v.book, v.label, v.a, v.b); const r = varaqaRest(d, v.name);
+  if (!v.list) d.rows = [];
   const PER = 22, n = Math.max(1, Math.ceil(d.rows.length / PER)), out = [], st = S.d.settings, W = 720;
   const kr = (currentRate() || {}).v || 0, oc = d.base === 'USD' ? 'SUM' : 'USD';
   const lp = d.q ? ['Biz oldik', 'Biz qaytardik'] : ['Oldi (qarzga)', 'Berdi (to\'ladi)'];
   for (let k = 0; k < n; k++) {
     const rows = d.rows.slice(k * PER, (k + 1) * PER), last = k === n - 1, per = !!v.a;
     const top = k === 0 ? 36 + (per ? 44 : 0) + 84 + 50 + (kr ? 30 : 0) + 30 : 0;
-    const H = 270 + top + Math.max(rows.length, 1) * 62 + (last ? 60 + (kr ? 34 : 0) : 70) + (sellerLine() ? 40 : 0);
+    const H = 270 + top + (v.list ? Math.max(rows.length, 1) * 62 : 0) + (last ? 60 + (kr ? 34 : 0) : 70) + (sellerLine() ? 40 : 0);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const _ft = x.fillText.bind(x); x.fillText = (t, a, b) => _ft(uz(t), a, b);
     const L = (t, y, font, col, al) => { x.font = font + ' Manrope, sans-serif'; x.fillStyle = col; x.textAlign = al || 'left'; x.fillText(t, al === 'right' ? W - 70 : al === 'center' ? W / 2 : 70, y); };
     x.fillStyle = '#F5F2EC'; x.fillRect(0, 0, W, H); x.fillStyle = '#FFFFFF'; x.fillRect(30, 30, W - 60, H - 60); x.fillStyle = '#1C1A17'; x.fillRect(30, 30, W - 60, 110);
@@ -2409,7 +2411,7 @@ function varaqaPngs() {
       if (kr) { y += 30; L('≈ ' + money(curConv(Math.abs(d.close), d.base, oc, kr), oc), y, '600 19px', '#6B655C', 'right'); }
       y += 30; x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 10); x.lineTo(W - 70, y - 10); x.stroke(); x.setLineDash([]); y += 30;
     }
-    if (!rows.length) { L('Bu davrda harakat yo\'q', y, '600 22px', '#6B655C', 'center'); y += 62; }
+    if (!rows.length && v.list) { L('Bu davrda harakat yo\'q', y, '600 22px', '#6B655C', 'center'); y += 62; }
     rows.forEach(o => {
       L(dm(o.t) + '.' + dk(o.t).slice(2, 4), y, '600 21px', '#6B655C');
       let w = o.what; if (o.cur !== d.base) w += ' (' + money(o.sum, o.cur) + ')';
@@ -2420,7 +2422,7 @@ function varaqaPngs() {
       if (o.note) { let nt = o.note; x.font = '500 18px Manrope, sans-serif'; while (x.measureText(uz(nt)).width > 290 && nt.length > 4) nt = nt.slice(0, -2) + '…'; x.fillStyle = '#9A9284'; x.textAlign = 'left'; _ft(uz(nt), 160, y + 26); }
       y += 62;
     });
-    x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 24); x.lineTo(W - 70, y - 24); x.stroke(); x.setLineDash([]);
+    if (v.list) { x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 24); x.lineTo(W - 70, y - 24); x.stroke(); x.setLineDash([]); }
     if (last) {
       y += 10; if (kr) { L('kurs $1 = ' + fmt(kr) + ' so\'m', y, '500 18px', '#9A9284', 'right'); y += 34; }
       y += 20;
