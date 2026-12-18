@@ -1860,7 +1860,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-i';
+const APP_VER = '12.18-k';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2359,20 +2359,21 @@ SCREENS.varaqa = function (p) {
   <div class="receipt" id="varaqaBox"><div style="text-align:center;font-weight:800;letter-spacing:1px">${esc(S.d.settings.shopName.toUpperCase())}</div><div class="tiny" style="text-align:center">HISOB VARAQASI · ${esc(pl)} · ${dmy(Date.now())}</div>
   <div class="kv"><span>${d.q ? 'Kim bilan' : 'Mijoz'}</span><span>${esc(name)}${tel ? ' · ' + telPretty(tel) : ''}</span></div>
   <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
+  <div class="tiny" style="font-weight:800">${esc(pl)}</div>
   ${per ? `<div class="kv"><span>Davr boshida qoldiq</span><span>${d.open < 0 ? '−' : ''}${money(Math.abs(d.open), d.base)}</span></div>` : ''}
+  <div class="kv"><span>${lp[0]}</span><span style="color:var(--bad)">+${money(d.plus, d.base)}</span></div>
+  <div class="kv"><span>${lp[1]}</span><span style="color:var(--ok)">−${money(d.minus, d.base)}</span></div>
+  <div class="kv" style="font-size:17px"><span style="font-weight:800;color:var(--ink)">${esc(r.t)}</span><span style="font-weight:800;color:${r.c}">${r.v}</span></div>
+  ${eq(d.close) ? `<div class="tiny" style="text-align:right;margin-top:-6px">${eq(d.close)}</div>` : ''}
+  <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
   ${rowsHtml || '<div class="empty" style="padding:10px">Bu davrda harakat yo\'q</div>'}
   <div style="border-top:1px dashed var(--line2);margin:2px 0"></div>
-  <div class="kv"><span>${lp[0]}</span><span>+${money(d.plus, d.base)}</span></div>
-  <div class="kv"><span>${lp[1]}</span><span>−${money(d.minus, d.base)}</span></div>
-  <div class="kv" style="font-size:17px"><span style="font-weight:800;color:${d.close < 0 ? 'var(--blue)' : '#9A3F28'}">${d.close < 0 ? 'ORTIQCHA' : 'QOLDIQ'}</span><span style="font-weight:800;color:${d.close < 0 ? 'var(--blue)' : '#9A3F28'}">${d.close ? r.v : 'yo\'q ✅'}</span></div>
-  ${d.close ? `<div class="tiny" style="text-align:right;font-weight:700">${esc(r.t)}${eq(d.close) ? ' · ' + eq(d.close) : ''}</div>` : ''}
   ${kr ? `<div class="tiny" style="text-align:right">kurs $1 = ${fmt(kr)} so'm</div>` : ''}
   ${sellerLine() ? `<div class="tiny" style="text-align:center">${esc(sellerLine())}</div>` : ''}
   <div class="tiny" style="text-align:center;margin-top:6px;opacity:.7">${brandWord()} orqali · @${BRAND_BOT}</div></div>
   ${tel ? `<button class="btn gold" onclick="varaqaSend(true)">Telegram orqali ${d.q ? 'unga' : 'mijozga'} yuborish</button>` : ''}
   <button class="btn ghost" onclick="varaqaSend(false)">📥 O'zimning botimga saqlash (rasm)</button>
-  <button class="btn ghost" onclick="varaqaPrint()">🖨 Chop etish / PDF</button>
-  <div class="tiny">Botga kelgan rasmni mijozga forward qilish yoki telefondan chop etish mumkin. “Chop etish / PDF” kompyuterda (Telegram Desktop yoki brauzer) “PDF sifatida saqlash”ni ham beradi.</div>`;
+  <div class="tiny">Rasm botga keladi: uni mijozga forward qilish yoki telefondan chop etish mumkin.</div>`;
 };
 function varaqaPrint() {
   document.body.classList.add('printing');
@@ -2388,7 +2389,8 @@ function varaqaPngs() {
   const lp = d.q ? ['Biz oldik', 'Biz qaytardik'] : ['Oldi (qarzga)', 'Berdi (to\'ladi)'];
   for (let k = 0; k < n; k++) {
     const rows = d.rows.slice(k * PER, (k + 1) * PER), last = k === n - 1, per = !!v.a;
-    const H = 270 + (k === 0 && per ? 46 : 0) + Math.max(rows.length, 1) * 62 + (last ? 230 + (kr ? 34 : 0) : 70) + (sellerLine() ? 40 : 0);
+    const top = k === 0 ? 36 + (per ? 44 : 0) + 84 + 50 + (kr ? 30 : 0) + 30 : 0;
+    const H = 270 + top + Math.max(rows.length, 1) * 62 + (last ? 60 + (kr ? 34 : 0) : 70) + (sellerLine() ? 40 : 0);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const _ft = x.fillText.bind(x); x.fillText = (t, a, b) => _ft(uz(t), a, b);
     const L = (t, y, font, col, al) => { x.font = font + ' Manrope, sans-serif'; x.fillStyle = col; x.textAlign = al || 'left'; x.fillText(t, al === 'right' ? W - 70 : al === 'center' ? W / 2 : 70, y); };
     x.fillStyle = '#F5F2EC'; x.fillRect(0, 0, W, H); x.fillStyle = '#FFFFFF'; x.fillRect(30, 30, W - 60, H - 60); x.fillStyle = '#1C1A17'; x.fillRect(30, 30, W - 60, 110);
@@ -2396,7 +2398,17 @@ function varaqaPngs() {
     L('HISOB VARAQASI · ' + v.pl + (n > 1 ? ' (' + (k + 1) + '/' + n + ')' : '') + ' · ' + dmy(Date.now()), 126, '500 22px', '#B5AC9C', 'center');
     let y = 190; L(d.q ? 'Kim bilan' : 'Mijoz', y, '500 24px', '#6B655C'); L(v.name + (v.tel ? ' · ' + telPretty(v.tel) : ''), y, '700 24px', '#1C1A17', 'right'); y += 26;
     x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y); x.lineTo(W - 70, y); x.stroke(); x.setLineDash([]); y += 40;
-    if (k === 0 && per) { L('Davr boshida qoldiq', y, '600 23px', '#6B655C'); L((d.open < 0 ? '−' : '') + money(Math.abs(d.open), d.base), y, '700 23px', '#1C1A17', 'right'); y += 46; }
+    if (k === 0) {
+      L(v.pl, y, '800 22px', '#6B655C'); y += 36;
+      if (per) { L('Davr boshida qoldiq', y, '600 23px', '#6B655C'); L((d.open < 0 ? '−' : '') + money(Math.abs(d.open), d.base), y, '700 23px', '#1C1A17', 'right'); y += 44; }
+      L(lp[0], y, '600 24px', '#6B655C'); L('+' + money(d.plus, d.base), y, '800 24px', '#9A3F28', 'right'); y += 42;
+      L(lp[1], y, '600 24px', '#6B655C'); L('−' + money(d.minus, d.base), y, '800 24px', '#2f7a4a', 'right'); y += 50;
+      { const bc = !d.close ? '#2f7a4a' : d.close < 0 ? '#2F5E9E' : d.q ? '#8A6212' : '#9A3F28'; const val = d.close ? r.v : '0 ✅';
+        x.font = '800 30px Manrope, sans-serif'; const vw = x.measureText(uz(val)).width; let fs = 28; x.font = '800 ' + fs + 'px Manrope, sans-serif'; while (x.measureText(uz(r.t)).width > W - 160 - vw && fs > 18) { fs--; x.font = '800 ' + fs + 'px Manrope, sans-serif'; }
+        L(r.t, y, '800 ' + fs + 'px', '#1C1A17'); L(val, y, '800 30px', bc, 'right'); }
+      if (kr) { y += 30; L('≈ ' + money(curConv(Math.abs(d.close), d.base, oc, kr), oc), y, '600 19px', '#6B655C', 'right'); }
+      y += 30; x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 10); x.lineTo(W - 70, y - 10); x.stroke(); x.setLineDash([]); y += 30;
+    }
     if (!rows.length) { L('Bu davrda harakat yo\'q', y, '600 22px', '#6B655C', 'center'); y += 62; }
     rows.forEach(o => {
       L(dm(o.t) + '.' + dk(o.t).slice(2, 4), y, '600 21px', '#6B655C');
@@ -2410,11 +2422,7 @@ function varaqaPngs() {
     });
     x.strokeStyle = '#D9D2C4'; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(70, y - 24); x.lineTo(W - 70, y - 24); x.stroke(); x.setLineDash([]);
     if (last) {
-      y += 14; L(lp[0], y, '600 23px', '#6B655C'); L('+' + money(d.plus, d.base), y, '700 23px', '#1C1A17', 'right'); y += 42;
-      L(lp[1], y, '600 23px', '#6B655C'); L('−' + money(d.minus, d.base), y, '700 23px', '#1C1A17', 'right'); y += 54;
-      { const bc = d.close < 0 ? '#2F5E9E' : '#9A3F28'; L(d.close < 0 ? 'ORTIQCHA' : 'QOLDIQ', y, '800 30px', bc); L(d.close ? r.v : 'yo\'q ✅', y, '800 30px', bc, 'right'); } y += 36;
-      L(d.close ? r.t + (kr ? ' · ≈ ' + money(curConv(Math.abs(d.close), d.base, oc, kr), oc) : '') : 'Hisob yopiq', y, '700 20px', '#6B655C', 'right'); y += 30;
-      if (kr) { L('kurs $1 = ' + fmt(kr) + ' so\'m', y, '500 18px', '#9A9284', 'right'); y += 34; }
+      y += 10; if (kr) { L('kurs $1 = ' + fmt(kr) + ' so\'m', y, '500 18px', '#9A9284', 'right'); y += 34; }
       y += 20;
     } else { L('Davomi ' + (k + 2) + '/' + n + '-rasmda →', y + 10, '700 22px', '#6B655C', 'center'); y += 50; }
     if (sellerLine()) { L(sellerLine(), y, '600 21px', '#1C1A17', 'center'); y += 40; }
