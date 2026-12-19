@@ -1860,7 +1860,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.18-l';
+const APP_VER = '12.18-o';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2110,12 +2110,21 @@ function moveForm(kind) {
 function clientDebtHint(kind) {
   const c = S.f.client; if (!c || !c.id) return '';
   const lab = labelOf(c);
-  if (kind === 'nasiya' && S.d.nasiya && S.d.nasiya.summary) { const s = S.d.nasiya.summary.find(x => x.label === lab); if (s && (s.usd || s.uzs)) return `<div class="card tiny">Hozirgi qarzi: <b>${debtStr(s.usd, s.uzs)}</b></div>`; }
+  if (kind === 'nasiya' && S.d.nasiya && S.d.nasiya.summary) { const s = S.d.nasiya.summary.find(x => x.label === lab); if (s && s.status === OVER) { const o = overAmt(s.usd, s.uzs); return `<div class="card tiny" style="background:var(--blue-bg);color:var(--blue)">Ortiqcha to'lagan: <b>${o.main}</b> ${o.alt}</div>`; } if (s && (s.usd || s.uzs)) return `<div class="card tiny">Hozirgi qarzi: <b>${debtStr(s.usd, s.uzs)}</b></div>`; }
   if (kind === 'qarz' && S.d.qarzlarim) { const s = S.d.qarzlarim.summary.find(x => x.label === lab); if (s && s.qoldiq) return `<div class="card tiny">Mening qarzim: <b>${money(s.qoldiq, s.cur)}</b></div>`; }
   return '';
 }
 const labelOf = (c) => c.name + (c.tel ? ' · ' + c.tel.slice(0, 2) + '. ' + c.tel.slice(2, 5) + '-' + c.tel.slice(5, 7) + '-' + c.tel.slice(7) : (c.note ? ' · ' + c.note : ''));
 const debtStr = (u, z) => [u ? usd(u) : '', z ? uzs(z) : ''].filter(Boolean).join(' + ') || '0';
+const OVER = "Ortiqcha to'lagan";
+/** Ortiqcha to'lov (manfiy qoldiq): $ va so'mda, oxirgi kurs bo'yicha. {u, z, main, alt} */
+function overAmt(su, sz) {
+  const u0 = Math.max(-(Number(su) || 0), 0), z0 = Math.max(-(Number(sz) || 0), 0), k = (currentRate() || {}).v || 0;
+  const u = Math.round((u0 + (k ? z0 / k : 0)) * 100) / 100, z = Math.round(z0 + (k ? u0 * k : 0));
+  const main = u0 && z0 ? debtStr(u0, z0) : u0 ? usd(u0) : uzs(z0);
+  const alt = !k ? '' : u0 && z0 ? '≈ ' + usd(u) + ' / ' + uzs(z) : u0 ? '≈ ' + uzs(z) : '≈ ' + usd(u);
+  return { u: k || u0 ? u : 0, z: k || z0 ? z : 0, main, alt, k };
+}
 
 SCREENS.nasiyaForm = function (p) { if (p.client && !S.f.client) S.f.client = p.client; if (p.amal && !S.f.amal) S.f.amal = p.amal; return moveForm('nasiya'); };
 AFTER.nasiyaForm = function () { searchClients(); };
@@ -2180,18 +2189,26 @@ SCREENS.nasiya = function () {
   const f = S.f; f.t = f.t || 'q';
   const t = today();
   const all = S.d.nasiya.summary;
-  const debtors = all.filter(s => s.status === 'Qarzdor' || s.status === "Ortiqcha to'lagan");
+  const debtors = all.filter(s => s.status === 'Qarzdor');
+  const overs = all.filter(s => s.status === OVER);
   const closed = all.filter(s => s.status === 'Yopilgan');
   const tu = debtors.filter(s => s.usd > 0).reduce((a, s) => a + s.usd, 0), tz = debtors.filter(s => s.uzs > 0).reduce((a, s) => a + s.uzs, 0);
   const over = debtors.filter(s => s.status === 'Qarzdor' && s.due && dk(s.due) < t).length;
-  const list = debtors.filter(s => !f.q || s.label.toLowerCase().indexOf(f.q.toLowerCase()) >= 0);
-  S.f.list = list;
+  const mq = (s) => !f.q || s.label.toLowerCase().indexOf(f.q.toLowerCase()) >= 0;
+  const list = debtors.filter(mq), olist = overs.filter(mq);
+  S.f.list = list.concat(olist);
+  const ou = overs.reduce((a, s) => a + overAmt(s.usd, s.uzs).u, 0), oz = overs.reduce((a, s) => a + overAmt(s.usd, s.uzs).z, 0);
+  const oTot = (currentRate() ? usd(ou) + ' ≈ ' + uzs(oz) : debtStr(-overs.reduce((a, s) => a + Math.min(s.usd, 0), 0), -overs.reduce((a, s) => a + Math.min(s.uzs, 0), 0)));
   return `${header('Nasiya', '', isOwner() ? `<div class="row" style="gap:6px"><button class="pill" onclick="go('eslatma')">Eslatma</button><button class="pill" onclick="go('mijozlar')">Mijozlar</button></div>` : '')}
   <div class="dark"><div class="sub">Mijozlardagi jami qarz</div><div class="big" style="color:var(--bad-dk)">${tu ? usd(tu) : (tz ? '' : '$0')}</div>${tz ? `<div style="font-size:18px;font-weight:800;color:var(--bad-dk)">${tu ? '+ ' : ''}${uzs(tz)}</div>` : ''}
-  ${tileFilter('nasiya', 'Qarzdorlar', debtors.filter(s => s.status === 'Qarzdor').length + ' kishi', over, closed.length)}</div>
+  ${tileFilter('nasiya', 'Qarzdorlar', debtors.length + ' kishi', over, closed.length)}
+  ${overs.length ? `<div role="button" tabindex="0" style="cursor:pointer;margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(228,236,247,.14);font-size:13px;font-weight:700;color:#BFD3F0" onclick="const e=$('overSec');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})">💙 ${OVER}: ${overs.length} kishi · ${oTot} ›</div>` : ''}</div>
   ${can('nasiya') ? `<div class="row"><button class="btn sm gold" onclick="startForm('nasiyaForm',{amal:'Qarzga oldi'})">+ Qarzga berdim</button><button class="btn sm" onclick="startForm('nasiyaForm',{amal:'Qarzini berdi'})">To'lov oldim</button></div>` : ''}
   <input class="inp" placeholder="Qidirish: ism yoki telefon" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector('input.inp');i.focus();i.setSelectionRange(i.value.length,i.value.length)},350)">
-  <div class="col">${list.length ? list.map((s, i) => debtorRow(s, i, t)).join('') : '<div class="empty">Ro\'yxat bo\'sh</div>'}</div>`;
+  <div class="col">${list.length ? list.map((s, i) => debtorRow(s, i, t)).join('') : '<div class="empty">' + (f.q ? 'Qarzdor topilmadi' : 'Qarzdor yo\'q 🎉') + '</div>'}</div>
+  ${olist.length ? `<div id="overSec" class="card col" style="gap:6px;background:var(--blue-bg);scroll-margin-top:12px"><div class="row between"><div class="h2" style="font-size:15px;color:var(--blue)">💙 ${OVER} · ${olist.length} kishi</div></div>
+    <div class="tiny" style="color:var(--blue)">Bular qarzidan ko'p to'lagan: pulini qaytaring yoki keyingi xariddan ayiring. Jami: <b>${oTot}</b>${currentRate() ? ' (oxirgi kurs ' + fmt(currentRate().v) + ')' : ''}</div>
+    <div class="col" style="gap:6px">${olist.map((s, i) => debtorRow(s, list.length + i, t)).join('')}</div></div>` : ''}`;
 };
 // Summary tiles: tap opens a separate screen with only that list (main list stays as is)
 function tileFilter(src, l1, v1, over, closedN) {
@@ -2222,16 +2239,17 @@ function debtorRow(s, i, t) {
     else if (s.due) { st = 'Muddati bor'; cls = 'b-sale'; meta = 'muddat ' + dm(s.due); }
     else { st = 'Qarzdor'; cls = 'b-nas'; }
   } else if (s.status === 'Yopilgan') { st = 'Yopildi'; cls = 'b-sale'; meta = s.last ? 'oxirgi ' + dm(s.last) : ''; }
-  else { st = 'Ortiqcha'; cls = 'b-buy'; meta = 'ortiqcha to\'lagan'; }
+  else { st = OVER; cls = 'b-buy'; const o = overAmt(s.usd, s.uzs); meta = (o.alt ? o.alt + ' · ' : '') + (s.last ? 'oxirgi ' + dm(s.last) : ''); }
   if (s.lastPay && s.status === 'Qarzdor') meta += (meta ? ' · ' : '') + 'oxirgi to\'lov ' + dm(s.lastPay);
   const sum = s.status === 'Yopilgan' ? debtStr(s.olganUsd, s.olganUzs) : debtStr(Math.abs(s.usd), Math.abs(s.uzs));
-  return `<div class="item" role="button" tabindex="0" onclick="debtorSheet(${i})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(s.name))}</div><div class="grow"><div class="t">${esc(s.name)}</div><div class="m">${esc(meta)}</div>${telLink(s.name, s.tel)}</div><div class="col" style="gap:4px;align-items:flex-end"><div class="s" style="color:${s.status === 'Qarzdor' ? 'var(--bad)' : 'inherit'}">${sum}</div><span class="badge ${cls}">${st}</span></div></div>`;
+  return `<div class="item" role="button" tabindex="0" onclick="debtorSheet(${i})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(s.name))}</div><div class="grow"><div class="t">${esc(s.name)}</div><div class="m">${esc(meta)}</div>${telLink(s.name, s.tel)}</div><div class="col" style="gap:4px;align-items:flex-end"><div class="s" style="color:${s.status === 'Qarzdor' ? 'var(--bad)' : s.status === OVER ? 'var(--blue)' : 'inherit'}">${s.status === OVER ? '+' : ''}${sum}</div><span class="badge ${cls}">${st}</span></div></div>`;
 }
 function debtorSheet(i) {
   const s = S.f.list[i];
   const moves = S.d.nasiya.moves.filter(m => m.label === s.label).slice().reverse();
   const c = S.d.clients.find(x => labelOf(x) === s.label);
-  openSheet(`<div class="row"><div class="logo">${esc(initials(s.name))}</div><div class="grow"><div class="h2">${esc(s.name)}</div>${telLink(s.name, s.tel)}</div><div class="s h2" style="color:var(--bad)">${debtStr(s.usd, s.uzs)}</div></div>
+  openSheet(`<div class="row"><div class="logo">${esc(initials(s.name))}</div><div class="grow"><div class="h2">${esc(s.name)}</div>${telLink(s.name, s.tel)}</div>${s.status === OVER ? (() => { const o = overAmt(s.usd, s.uzs); return `<div class="col" style="gap:2px;align-items:flex-end"><span class="badge b-buy">${OVER}</span><div class="s h2" style="color:var(--blue)">${o.main}</div>${o.alt ? `<div class="tiny">${o.alt}</div>` : ''}</div>`; })() : `<div class="s h2" style="color:var(--bad)">${debtStr(s.usd, s.uzs)}</div>`}</div>
+  ${s.status === OVER ? '<div class="tiny" style="color:var(--blue)">Bu mijoz qarzidan ko\'p to\'lagan. Pulini qaytarsangiz yoki keyingi xariddan ayirsangiz, “Yana qarz” bilan yozing.</div>' : ''}
   ${s.due ? `<div class="tiny">To'lov muddati: ${dmy(s.due)}</div>` : ''}
   ${isOwner() && s.status === 'Qarzdor' ? (onBot(s.tel) ? `<button class="btn sm ghost" onclick="remindOne(${esc(JSON.stringify(s.label))})">🔔 Botdan eslatma yuborish</button>` : `<button class="btn sm ghost" onclick="inviteSheet(${esc(JSON.stringify(s.name))},'${esc(s.tel || '')}')">Botga ulanmagan · taklif qilish</button>`) : ''}
   ${can('nasiya') && c ? `<div class="row"><button class="btn sm gold" onclick="closeSheet();startForm('nasiyaForm',{amal:'Qarzini berdi',client:clientById('${esc(c.id)}')})">To'lov oldim</button><button class="btn sm" onclick="closeSheet();startForm('nasiyaForm',{amal:'Qarzga oldi',client:clientById('${esc(c.id)}')})">Yana qarz</button></div>` : ''}
@@ -2813,11 +2831,11 @@ SCREENS.mijozlar = function () {
   const nas = (S.d.nasiya && S.d.nasiya.summary) || []; const qz = (S.d.qarzlarim && S.d.qarzlarim.summary) || [];
   const list = S.d.clients.filter(c => !q || c.name.toLowerCase().indexOf(q) >= 0 || String(c.id || '').toLowerCase() === q || (qd.length >= 3 && String(c.tel).indexOf(qd) >= 0))
     .slice();
-  const owes = (c) => { const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l); return (n && n.status === 'Qarzdor') || (m && m.status === 'Qarzdorman') ? 0 : 1; };
+  const owes = (c) => { const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l); return (n && n.status === 'Qarzdor') || (m && m.status === 'Qarzdorman') ? 0 : n && n.status === OVER ? 1 : 2; };
   list.sort((a, b) => owes(a) - owes(b) || a.name.localeCompare(b.name));
   const row = (c) => {
     const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l);
-    const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
+    const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : n && n.status === OVER ? `<span class="badge b-buy">${OVER} ${overAmt(n.usd, n.uzs).main}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
     return `<div class="item" role="button" tabindex="0" onclick="go('mijoz',{id:'${esc(c.id)}'})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)} ${onBot(c.tel) ? BOT_OK : ''}</div><div class="m">ID ${esc(c.id || '—')}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
   };
   f.ms = f.ms || {};
@@ -2917,8 +2935,8 @@ SCREENS.mijoz = function (p) {
   return `${header(c.name, c.tel ? telPretty(c.tel) : 'raqam yo\'q', isOwner() ? `<button class="pill" onclick="clientSheet('${esc(c.id)}')">✏️ Tahrir</button>` : '')}
   <div class="card col" style="gap:6px">
     ${c.tel ? telLink(c.name, c.tel) : ''}
-    <div class="row between"><span class="tiny">Bizga qarzi (nasiya)</span><b style="color:${owe ? 'var(--bad)' : 'var(--mut)'}">${owe ? debtStr(n.usd, n.uzs) : 'yo\'q'}</b></div>
-    ${q ? `<div class="row between"><span class="tiny">Bizning qarzimiz</span><b style="color:${ours ? 'var(--warn)' : 'var(--mut)'}">${ours ? money(q.qoldiq, q.cur) : 'yo\'q'}</b></div>` : ''}
+    ${n && n.status === OVER ? (() => { const o = overAmt(n.usd, n.uzs); return `<div class="row between" style="background:var(--blue-bg);border-radius:10px;padding:6px 8px;gap:8px"><span class="tiny" style="color:var(--blue);font-weight:800">💙 ${OVER}</span><div class="col" style="gap:0;align-items:flex-end"><b style="color:var(--blue)">${o.main}</b>${o.alt ? `<span class="tiny" style="color:var(--blue)">${o.alt}</span>` : ''}</div></div>`; })() : `<div class="row between"><span class="tiny">Bizga qarzi (nasiya)</span><b style="color:${owe ? 'var(--bad)' : 'var(--mut)'}">${owe ? debtStr(n.usd, n.uzs) : 'yo\'q'}</b></div>`}
+    ${q ? (q.status === 'Ortiqcha qaytarganman' ? `<div class="row between"><span class="tiny">Biz ortiqcha qaytarganmiz</span><b style="color:var(--blue)">${money(-q.qoldiq, q.cur)}</b></div>` : `<div class="row between"><span class="tiny">Bizning qarzimiz</span><b style="color:${ours ? 'var(--warn)' : 'var(--mut)'}">${ours ? money(q.qoldiq, q.cur) : 'yo\'q'}</b></div>`) : ''}
     ${cnt('ol') ? `<div class="row between"><span class="tiny">Undan oldik</span><b style="text-align:right">${cnt('ol')} ta · ${sumBy('ol')}</b></div>` : ''}
     ${cnt('so') ? `<div class="row between"><span class="tiny">Unga sotdik</span><b style="text-align:right">${cnt('so')} ta · ${sumBy('so')}</b></div>` : ''}
   </div>
