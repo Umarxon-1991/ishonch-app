@@ -46,6 +46,7 @@ a{color:var(--gold-d)}
 .banner{background:var(--warn-bg);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left;color:var(--ink)}
 .badge{font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;white-space:nowrap}
 .b-sale{background:var(--ok-bg);color:var(--ok)}.b-buy{background:var(--blue-bg);color:var(--blue)}.b-nas{background:var(--warn-bg);color:var(--warn)}.b-exp{background:var(--bad-bg);color:var(--bad)}.b-gray{background:#EFEBE3;color:var(--mut)}.b-dark{background:var(--ink);color:var(--gold)}
+[data-lp]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .item{background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px 14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink)}
 .item .t{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item .m{font-size:12px;color:var(--mut)}.item .s{font-size:14px;font-weight:700;text-align:right;white-space:nowrap}
 .seg{display:flex;background:#EFEBE3;border-radius:14px;padding:4px;gap:4px}
@@ -813,8 +814,9 @@ SCREENS.home = function () {
   ${homeCard()}
   ${actionTiles()}
   ${(S.d.staffCount > 0 && pend > 0) ? `<button class="banner" onclick="go('tasdiqlash')"><div class="logo" style="width:36px;height:36px;border-radius:12px">${pend}</div><div class="grow"><div class="h2">Tasdiq kutmoqda</div><div class="tiny" style="color:#6B4C0E">Shogirdlar kiritgan yozuvlar</div></div>${ICON.chev}</button>` : ''}
-  <div class="row between"><span class="h2">Bugungi yozuvlar</span><span class="row" style="gap:14px">${recent.length ? `<a onclick="go('kunlik',{kind:'all',sel:1})" style="font-size:13px;font-weight:600">☑ Belgilash</a>` : ''}<a onclick="tab('hisobot')" style="font-size:13px;font-weight:600">Hammasi</a></span></div>
-  <div class="col">${recent.length ? recent.map(recordRow).join('') : '<div class="empty">Bugun hali yozuv yo\'q</div>'}</div>`;
+  <div class="row between"><span class="h2">Bugungi yozuvlar</span><a onclick="tab('hisobot')" style="font-size:13px;font-weight:600">Hammasi</a></div>
+  <div class="col">${recent.length ? recent.map(r => recordRow(r, 'h')).join('') : '<div class="empty">Bugun hali yozuv yo\'q</div>'}</div>
+  ${recent.length && isOwner() ? '<div class="tiny" style="text-align:center">Belgilash uchun yozuvni bosib turing</div>' : ''}`;
 };
 
 function todayRecords(a, b) {
@@ -832,7 +834,7 @@ SCREENS.kunlik = function (p) {
   const allK = p.kind === 'all';
   const list = todayRecords(a, b).filter(r => allK || r.kind === p.kind);
   const sale = p.kind === 'Sotildi';
-  const f = S.f; f.ks = f.ks || {}; if (f.kOn === undefined) f.kOn = !!p.sel && isOwner();
+  const f = S.f; f.ks = f.ks || {}; if (f.kOn === undefined) { f.kOn = !!p.sel && isOwner(); if (f.kOn && p.pre) f.ks[p.pre] = true; }
   if (f.kOn && isOwner()) {
     const key = (r) => KIND_REC[r.kind] + ':' + r.r + ':' + r.t; const sel = list.filter(r => r.r && KIND_REC[r.kind] && f.ks[key(r)]);
     return `${header((allK ? (a === today() ? 'Bugungi yozuvlar' : keyToDmy(a)) : (one ? (a === today() ? 'Bugun' : keyToDmy(a)) : keyToDmy(a) + ' – ' + keyToDmy(b)) + ' ' + (sale ? 'sotilganlar' : 'olinganlar')), 'Belgilang · ' + list.length + ' ta')}
@@ -840,13 +842,12 @@ SCREENS.kunlik = function (p) {
     <div class="col" style="padding-bottom:110px">${list.map(r => { const k = key(r); const on = !!f.ks[k]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="kunSel('${k}')"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><span class="badge ${r.cls}">${r.kind}</span><div class="grow" style="min-width:0"><div class="t">${esc(r.title)}</div><div class="m">${esc([r.meta, r.t ? hm(r.t) : ''].filter(Boolean).join(' · '))}</div></div><div class="s">${esc(r.sum)}</div></button>`; }).join('') || '<div class="empty">Yozuv yo\'q</div>'}</div>
     <div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${sel.length} ta tanlandi</div><button class="btn sm red" style="flex:0 1 auto;width:auto;padding:0 18px" ${sel.length ? '' : 'disabled'} onclick="kunDel()">🗑️ O'chirish</button></div>`;
   }
-  if (allK) return `${header('Bugungi yozuvlar', list.length + ' ta')}${isOwner() && list.length ? `<button class="pill" onclick="S.f.kOn=true;render()">☑ Belgilash</button>` : ''}<div class="col">${list.map(recordRow).join('') || '<div class="empty">Yozuv yo\'q</div>'}</div>`;
+  if (allK) return `${header('Bugungi yozuvlar', list.length + ' ta')}<div class="col">${list.map(r => recordRow(r, 'k')).join('') || '<div class="empty">Yozuv yo\'q</div>'}</div>${isOwner() && list.length ? '<div class="tiny" style="text-align:center">Belgilash uchun yozuvni bosib turing</div>' : ''}`;
   const when = p.label || (one ? (a === today() ? 'Bugun' : keyToDmy(a)) : keyToDmy(a) + ' – ' + keyToDmy(b));
   const rows = one ? list : list.map(r => Object.assign({}, r, { meta: [dm(r.t), r.meta].filter(Boolean).join(' · ') }));
   return `${header(when + ' ' + (sale ? 'sotilganlar' : 'olinganlar'), list.length + ' ta' + (a === today() && one ? ' · ' + longDate(today()) : ''))}
-  <div class="col">${rows.length ? rows.map(recordRow).join('') : `<div class="empty">Bu davrda ${sale ? 'sotuv' : 'xarid'} yo'q</div>`}</div>
-  ${list.length && isOwner() ? `<button class="pill" onclick="S.f.kOn=true;render()">☑ Belgilab o'chirish</button>` : ''}
-  ${list.length ? `<div class="tiny" style="text-align:center">${isOwner() ? 'Yozuvni bossangiz: telefon tarixi, tahrirlash yoki o\'chirish' : 'Telefonni bossangiz tarixi ochiladi'}${sale ? '. Chekni tarixdan qayta chiqarasiz' : ''}.</div>` : ''}`;
+  <div class="col">${rows.length ? rows.map(r => recordRow(r, 'k')).join('') : `<div class="empty">Bu davrda ${sale ? 'sotuv' : 'xarid'} yo'q</div>`}</div>
+  ${list.length ? `<div class="tiny" style="text-align:center">${isOwner() ? 'Yozuvni bossangiz: telefon tarixi, tahrirlash yoki o\'chirish. Belgilash uchun bosib turing' : 'Telefonni bossangiz tarixi ochiladi'}${sale ? '. Chekni tarixdan qayta chiqarasiz' : ''}.</div>` : ''}`;
 };
 function kunSel(k) { S.f.ks[k] = !S.f.ks[k]; render(); }
 function kunList() { const p = par(); const a = p.a || today(), b = p.b || a; return todayRecords(a, b).filter(r => (p.kind === 'all' || r.kind === p.kind) && r.r && KIND_REC[r.kind]); }
@@ -872,10 +873,11 @@ async function kunDelGo() {
   haptic('success'); toast(n + ' ta yozuv o\'chirildi' + (errs.length ? ' · ' + errs.length + ' tasi o\'chmadi: ' + errs[0] : ''), !!errs.length);
   S.f.ks = {}; S.f.kOn = false; await reload(true).catch(() => {}); render();
 }
-function recordRow(r) {
+function recordRow(r, lp) {
   const rk = KIND_REC[r.kind];
+  const lpA = (lp === 'h' || lp === 'k') && isOwner() && r.r && rk ? ` data-lp="${lp}|${rk}:${r.r}:${r.t}"` : '';
   const click = isOwner() && r.r && rk ? `onclick="recMenu('${rk}',${r.r},${r.t})"` : r.imei ? `onclick="go('tarix',{imei:'${esc(r.imei)}'})"` : '';
-  return `<button class="item" ${click}><span class="badge ${r.cls}">${r.kind}</span><div class="grow"><div class="t">${esc(r.title)}</div><div class="m">${esc([r.meta, r.t ? hm(r.t) : ''].filter(Boolean).join(' · '))}</div></div><div class="s">${esc(r.sum)}</div></button>`;
+  return `<button class="item"${lpA} ${click}><span class="badge ${r.cls}">${r.kind}</span><div class="grow"><div class="t">${esc(r.title)}</div><div class="m">${esc([r.meta, r.t ? hm(r.t) : ''].filter(Boolean).join(' · '))}</div></div><div class="s">${esc(r.sum)}</div></button>`;
 }
 
 // ───────────── Yozuvni tahrirlash / o'chirish (faqat egasi) ─────────────
@@ -1930,7 +1932,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.20-a';
+const APP_VER = '12.20-b';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2570,12 +2572,12 @@ SCREENS.ombor = function (p) {
   <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button>${noFromN ? `<button class="chip ${f.nofrom ? 'on' : ''}" style="${f.nofrom ? '' : 'color:var(--bad)'}" onclick="S.f.nofrom=!S.f.nofrom;render()">Kimdan yo'q · ${noFromN}</button>` : ''}</div>
   ${own && all.length ? `<div class="chips" style="align-items:center"><span class="tiny" style="white-space:nowrap">Tartib:</span>${[['', 'Sana'], ['tel', '📞 Kimdan raqami'], ['ism', '👤 Kimdan ismi']].map(t => `<button class="chip ${(f.tartib || '') === t[0] ? 'on' : ''}" onclick="S.f.tartib='${t[0]}';S.f.seller='';render()">${t[1]}</button>`).join('')}</div>` : ''}
   ${f.seller ? `<div class="row between card" style="padding:10px 12px;gap:8px"><div class="grow" style="min-width:0"><div class="tiny">Faqat shu kishidan olinganlar</div><div class="h2" style="font-size:15px">${esc(sellerTitle(all, f.seller, f.tartib))}</div></div><button class="pill" onclick="S.f.seller='';render()">✕ Hammasi</button></div>` : ''}
-  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1;min-width:0;white-space:normal;text-align:center;line-height:1.25" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, chek, o\'chirish' : ''})</button>`}</div>` : ''}
+  ${canSel && list.length ? (f.selOn ? `<div class="row between" style="gap:8px"><button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button></div>` : `<div class="tiny" style="text-align:center">Belgilash uchun telefonni bosib turing</div>`) : ''}
   <div class="col" style="${f.selOn ? 'padding-bottom:200px' : ''}">${list.length ? (() => { const itemHtml = (o) => {
     const age = ageDays(o); const old = age >= staleDays;
     const fromLine = own ? `<div class="m">Kimdan: ${o.from ? esc(o.from) : '<span style="color:var(--bad);font-weight:700">yozilmagan</span>'}</div>` : '';
     if (f.selOn) { const on = !!f.sel[o.r]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="omborSel(${o.r})"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · ${age} kun</div>${fromLine}</div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`; }
-    return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
+    return `<div class="item"${canSel && o.r ? ` data-lp="o|${o.r}"` : ''}><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
     <div class="col" style="gap:6px;align-items:flex-end">${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}${can('sotish') ? `<button class="badge b-sale" style="border:0;padding:6px 10px" onclick="startForm('sotdim',{imei:'${esc(o.imei)}'})">Sotish</button>` : ''}</div></div>`;
   }; return groups ? groups.map((g, gi) => sellerHead(g, gi, f) + g.items.map(itemHtml).join('')).join('') : list.map(itemHtml).join(''); })() : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
   ${f.selOn ? (() => {
@@ -2586,6 +2588,29 @@ SCREENS.ombor = function (p) {
   ${!canCost() ? '<div class="tiny">Tannarx ko\'rsatilmaydi — buni ustoz ruxsat berganda ko\'rasiz.</div>' : ''}`;
 };
 
+// Uzoq bosish (0,5 s) → belgilash rejimi ochiladi va shu narsa belgilanadi (ombor, yozuvlar, mijozlar)
+(function () {
+  let tm = null, x0 = 0, y0 = 0, fired = false;
+  const stop = () => { clearTimeout(tm); tm = null; };
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('[data-lp]'); fired = false; stop(); if (!el) return;
+    x0 = e.clientX; y0 = e.clientY;
+    tm = setTimeout(() => { tm = null; fired = true; longPress(el.dataset.lp); }, 500);
+  }, { passive: true });
+  document.addEventListener('pointermove', e => { if (tm && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) stop(); }, { passive: true });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, stop, { passive: true, capture: true }));
+  document.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-lp]')) e.preventDefault(); });
+})();
+function longPress(v) {
+  const i = v.indexOf('|'), t = v.slice(0, i), k = v.slice(i + 1), f = S.f;
+  try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('medium'); } catch (e) {}
+  if (t === 'o') { f.selOn = true; f.sel = f.sel || {}; f.sel[Number(k)] = true; }
+  else if (t === 'k') { f.kOn = true; f.ks = f.ks || {}; f.ks[k] = true; }
+  else if (t === 'h') return go('kunlik', { kind: 'all', sel: 1, pre: k });
+  else if (t === 'm') { f.mOn = true; f.ms = {}; f.ms[k] = true; }
+  render();
+}
 function omborSel(r) { const f = S.f; f.sel[r] = !f.sel[r]; haptic('light'); render(); }
 function omborSelAll() {
   const f = S.f; const staleDays = Number(S.d.settings.staleDays) || 30; const q = String(f.q || '').toLowerCase().trim(); const d = digits(q);
@@ -2906,14 +2931,14 @@ SCREENS.mijozlar = function () {
   const row = (c) => {
     const l = labelOf(c); const n = nas.find(s => s.label === l); const m = qz.find(s => s.label === l);
     const b = n && n.status === 'Qarzdor' ? `<span class="badge b-exp">Qarzdor ${debtStr(n.usd, n.uzs)}</span>` : n && n.status === OVER ? `<span class="badge b-buy">${OVER} ${overAmt(n.usd, n.uzs).main}</span>` : m && m.status === 'Qarzdorman' ? `<span class="badge b-nas">Qarzim ${money(m.qoldiq, m.cur)}</span>` : '';
-    return `<div class="item" role="button" tabindex="0" onclick="go('mijoz',{id:'${esc(c.id)}'})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)} ${onBot(c.tel) ? BOT_OK : ''}</div><div class="m">ID ${esc(c.id || '—')}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
+    return `<div class="item" role="button" tabindex="0"${c.id ? ` data-lp="m|${esc(c.id)}"` : ''} onclick="go('mijoz',{id:'${esc(c.id)}'})"><div class="logo" style="width:38px;height:38px;border-radius:12px;font-size:13px">${esc(initials(c.name))}</div><div class="grow"><div class="t">${esc(c.name)} ${onBot(c.tel) ? BOT_OK : ''}</div><div class="m">ID ${esc(c.id || '—')}</div>${c.tel ? telLink(c.name, c.tel) : '<div class="m">raqam yo\'q</div>'}</div>${b}</div>`;
   };
   f.ms = f.ms || {};
   const mrow = (c) => { const on = !!f.ms[c.id]; const l = labelOf(c); const n = nas.find(s => s.label === l); return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="S.f.ms['${esc(c.id)}']=!S.f.ms['${esc(c.id)}'];render()"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${c.tel ? esc(telPretty(c.tel)) : 'raqam yo\'q'} · ID ${esc(c.id || '—')}</div></div>${n && n.status === 'Qarzdor' ? `<span class="badge b-exp">${debtStr(n.usd, n.uzs)}</span>` : ''}</button>`; };
   return `${header('Mijozlar', S.d.clients.length + ' ta', `<button class="pill" onclick="clientNewSheet()">+ Yangi</button>`)}
   <input id="mq" class="inp" placeholder="Ism yoki raqam bo'yicha qidirish" value="${esc(f.q || '')}" oninput="S.f.q=this.value;clearTimeout(window._mq);window._mq=setTimeout(()=>{render();const i=$('mq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
   <button class="btn sm ghost" onclick="contactsSheet()">📇 Telefon kontaktlaridan qo'shish</button>
-  ${f.mOn ? `<div class="card col" style="gap:4px;background:#FBF1E6"><div class="h2" style="font-size:14px">Bir odam ikki marta yozilganmi?</div><div class="tiny">Ikkalasini (yoki ko'prog'ini) belgilang, keyin “Birlashtirish”. Qarzlari, xarid va sotuvlari bitta mijozga o'tadi.</div><button class="pill" style="align-self:flex-start;margin-top:4px" onclick="S.f.mOn=false;S.f.ms={};render()">Bekor</button></div>` : `<button class="btn sm ghost" onclick="S.f.mOn=true;S.f.ms={};render()">🔗 Ikki marta yozilgan mijozni birlashtirish</button>`}
+  ${f.mOn ? `<div class="card col" style="gap:4px;background:#FBF1E6"><div class="h2" style="font-size:14px">Bir odam ikki marta yozilganmi?</div><div class="tiny">Ikkalasini (yoki ko'prog'ini) belgilang, keyin “Birlashtirish”. Qarzlari, xarid va sotuvlari bitta mijozga o'tadi.</div><button class="pill" style="align-self:flex-start;margin-top:4px" onclick="S.f.mOn=false;S.f.ms={};render()">Bekor</button></div>` : (list.length ? '<div class="tiny" style="text-align:center">Ikki marta yozilgan mijozni birlashtirish uchun mijozni bosib turing</div>' : '')}
   <div class="col" style="${f.mOn ? 'padding-bottom:110px' : ''}">${list.length ? list.map(c => f.mOn ? mrow(c) : row(c)).join('') : '<div class="empty">Mijoz topilmadi</div>'}</div>
   ${f.mOn ? (() => { const n = Object.keys(f.ms || {}).filter(k => f.ms[k]).length; return `<div class="card row between" style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18);gap:10px"><div class="h2" style="font-size:15px;white-space:nowrap">${n} ta tanlandi</div><button class="btn sm" style="flex:0 1 auto;width:auto;padding:0 18px" ${n >= 2 ? '' : 'disabled'} onclick="mergeSheet()">🔗 Birlashtirish</button></div>`; })() : ''}
   <div class="tiny">Mijozni bossangiz: u bilan bo'lgan hamma oldi-berdi (olingan, sotilgan telefonlar, nasiya, qarz). Ism o'zgarsa ham nasiya va qarzlari saqlanadi.</div>`;
