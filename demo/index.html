@@ -46,6 +46,7 @@ a{color:var(--gold-d)}
 .banner{background:var(--warn-bg);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left;color:var(--ink)}
 .badge{font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;white-space:nowrap}
 .b-sale{background:var(--ok-bg);color:var(--ok)}.b-buy{background:var(--blue-bg);color:var(--blue)}.b-nas{background:var(--warn-bg);color:var(--warn)}.b-exp{background:var(--bad-bg);color:var(--bad)}.b-gray{background:#EFEBE3;color:var(--mut)}.b-dark{background:var(--ink);color:var(--gold)}
+[data-lp]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .item{background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px 14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink)}
 .item .t{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item .m{font-size:12px;color:var(--mut)}.item .s{font-size:14px;font-weight:700;text-align:right;white-space:nowrap}
 .seg{display:flex;background:#EFEBE3;border-radius:14px;padding:4px;gap:4px}
@@ -1930,7 +1931,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.20-a';
+const APP_VER = '12.20-b';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
@@ -2570,12 +2571,12 @@ SCREENS.ombor = function (p) {
   <div class="chips"><button class="chip ${!f.b && !f.stale ? 'on' : ''}" onclick="S.f.b='';S.f.stale=false;render()">Hammasi</button>${brands.map((b, i) => `<button class="chip ${f.b === b ? 'on' : ''}" onclick="S.f.b=this.dataset.b;render()" data-b="${esc(b)}">${esc(b)}</button>`).join('')}<button class="chip ${f.stale ? 'on' : ''}" style="${staleN ? 'color:' + (f.stale ? 'var(--gold)' : 'var(--bad)') : ''}" onclick="S.f.stale=!S.f.stale;render()">${staleDays}+ kun · ${staleN}</button>${noFromN ? `<button class="chip ${f.nofrom ? 'on' : ''}" style="${f.nofrom ? '' : 'color:var(--bad)'}" onclick="S.f.nofrom=!S.f.nofrom;render()">Kimdan yo'q · ${noFromN}</button>` : ''}</div>
   ${own && all.length ? `<div class="chips" style="align-items:center"><span class="tiny" style="white-space:nowrap">Tartib:</span>${[['', 'Sana'], ['tel', '📞 Kimdan raqami'], ['ism', '👤 Kimdan ismi']].map(t => `<button class="chip ${(f.tartib || '') === t[0] ? 'on' : ''}" onclick="S.f.tartib='${t[0]}';S.f.seller='';render()">${t[1]}</button>`).join('')}</div>` : ''}
   ${f.seller ? `<div class="row between card" style="padding:10px 12px;gap:8px"><div class="grow" style="min-width:0"><div class="tiny">Faqat shu kishidan olinganlar</div><div class="h2" style="font-size:15px">${esc(sellerTitle(all, f.seller, f.tartib))}</div></div><button class="pill" onclick="S.f.seller='';render()">✕ Hammasi</button></div>` : ''}
-  ${canSel && list.length ? `<div class="row between" style="gap:8px">${f.selOn ? `<button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button>` : `<button class="pill" style="flex:1;min-width:0;white-space:normal;text-align:center;line-height:1.25" onclick="S.f.selOn=true;render()">☑ Belgilash (sotish, ulashish${own ? ', kimdan, narx, chek, o\'chirish' : ''})</button>`}</div>` : ''}
+  ${canSel && list.length ? (f.selOn ? `<div class="row between" style="gap:8px"><button class="pill" onclick="omborSelAll()">${list.every(o => f.sel[o.r]) ? 'Belgini olib tashlash' : 'Hammasini belgilash (' + list.length + ')'}</button><button class="pill" onclick="S.f.selOn=false;S.f.sel={};render()">Bekor</button></div>` : `<div class="tiny" style="text-align:center">Belgilash uchun telefonni bosib turing</div>`) : ''}
   <div class="col" style="${f.selOn ? 'padding-bottom:200px' : ''}">${list.length ? (() => { const itemHtml = (o) => {
     const age = ageDays(o); const old = age >= staleDays;
     const fromLine = own ? `<div class="m">Kimdan: ${o.from ? esc(o.from) : '<span style="color:var(--bad);font-weight:700">yozilmagan</span>'}</div>` : '';
     if (f.selOn) { const on = !!f.sel[o.r]; return `<button class="item${on ? ' sel' : ''}" style="text-align:left;color:inherit" onclick="omborSel(${o.r})"><span style="flex:0 0 26px;height:26px;border-radius:8px;border:2px solid ${on ? '#2f9e5e' : '#C9C1B2'};background:${on ? '#2f9e5e' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">${on ? '✓' : ''}</span><div class="grow" style="min-width:0"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · ${age} kun</div>${fromLine}</div>${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}</button>`; }
-    return `<div class="item"><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
+    return `<div class="item"${canSel && o.r ? ` data-lp="${o.r}"` : ''}><span class="badge b-dark">${esc(o.cond)}</span><button class="grow" style="border:0;background:none;text-align:left;padding:0;color:inherit;min-width:0" onclick="go('tarix',{imei:'${esc(o.imei)}'})"><div class="t">${esc(o.brand)} ${esc(o.model)}</div>${specStr(o) ? `<div class="m">${esc(specStr(o))}</div>` : ''}<div class="m">IMEI …${esc(o.imei.slice(-5))} · <span style="${old ? 'color:var(--bad);font-weight:700' : ''}">${age} kun</span> · tarix ›</div>${fromLine}</button>
     <div class="col" style="gap:6px;align-items:flex-end">${canCost() && o.price != null ? `<div class="s">${money(o.price, o.cur)}</div>` : ''}${can('sotish') ? `<button class="badge b-sale" style="border:0;padding:6px 10px" onclick="startForm('sotdim',{imei:'${esc(o.imei)}'})">Sotish</button>` : ''}</div></div>`;
   }; return groups ? groups.map((g, gi) => sellerHead(g, gi, f) + g.items.map(itemHtml).join('')).join('') : list.map(itemHtml).join(''); })() : '<div class="empty">Omborda mos telefon yo\'q</div>'}</div>
   ${f.selOn ? (() => {
@@ -2586,6 +2587,25 @@ SCREENS.ombor = function (p) {
   ${!canCost() ? '<div class="tiny">Tannarx ko\'rsatilmaydi — buni ustoz ruxsat berganda ko\'rasiz.</div>' : ''}`;
 };
 
+// Uzoq bosish (0,5 s) → belgilash rejimi ochiladi va shu telefon belgilanadi
+(function () {
+  let tm = null, x0 = 0, y0 = 0, fired = false;
+  const stop = () => { clearTimeout(tm); tm = null; };
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('[data-lp]'); fired = false; stop(); if (!el) return;
+    x0 = e.clientX; y0 = e.clientY;
+    tm = setTimeout(() => { tm = null; fired = true; omborLongPress(Number(el.dataset.lp)); }, 500);
+  }, { passive: true });
+  document.addEventListener('pointermove', e => { if (tm && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) stop(); }, { passive: true });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, stop, { passive: true, capture: true }));
+  document.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-lp]')) e.preventDefault(); });
+})();
+function omborLongPress(r) {
+  const f = S.f; f.selOn = true; f.sel = f.sel || {}; f.sel[r] = true;
+  try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('medium'); } catch (e) {}
+  render();
+}
 function omborSel(r) { const f = S.f; f.sel[r] = !f.sel[r]; haptic('light'); render(); }
 function omborSelAll() {
   const f = S.f; const staleDays = Number(S.d.settings.staleDays) || 30; const q = String(f.q || '').toLowerCase().trim(); const d = digits(q);
