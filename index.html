@@ -877,10 +877,29 @@ const fMoney = (val) => fIn('e_sum', 'Summa', val ? fmt2(val) : '', 'inputmode="
 const fCurMoney = (cur, val) => `<div class="col"><div class="tiny" style="font-weight:700">Summa</div><div class="row" style="gap:8px;align-items:stretch"><input id="e_sum" class="inp" style="flex:1;min-width:0" autocomplete="off" inputmode="decimal" oninput="fmtMoneyInput(this)" value="${esc(val ? fmt2(val) : '')}"><div class="seg mini" id="e_cur" data-v="${esc(cur || 'USD')}">${[['USD', '$'], ['SUM', 'so\'m']].map(o => `<button class="${o[0] === (cur || 'USD') ? 'on' : ''}" onclick="segPick(this,'${o[0]}')">${o[1]}</button>`).join('')}</div></div></div>`;
 const fCur = (val) => `<div class="col"><div class="tiny" style="font-weight:700">Valyuta</div>${segHtml('e_cur', [['USD', 'USD'], ['SUM', 'SUM']], val || 'USD')}</div>`;
 const fTel = (val) => fIn('e_tel', 'Telefon (+998)', val ? telPretty(val) : '', 'inputmode="numeric" placeholder="90 123 45 67"');
+/** Nasiyaga sotuvning qarz yozuvi (bo'lmasa undefined) */
+function saleNasiya(s) {
+  return ((S.d.nasiya && S.d.nasiya.moves) || []).find(m => m.amal === 'Qarzga oldi' && Math.abs((m.t || 0) - (s.t || 0)) < 120000 && String(m.note || '').indexOf('IMEI …' + s.imei.slice(-4)) >= 0);
+}
+function recDateRow(x) {
+  const k = dk(x.t);
+  return `<label class="f">Sana<input id="e_date" class="inp" type="date" max="${today()}" value="${k}" data-old="${k}" data-rate="${x.rate || ''}" onchange="recDateHint()"></label><div id="e_dhint"></div>`;
+}
+/** Tahrirda tanlangan kunning kursi (kurs bo'lmasa null) */
+function recDateRate(key) { return key === today() ? (hasRateToday() && currentRate() ? currentRate().v : null) : rateForDay(key); }
+function recDateHint() {
+  const el = $('e_date'), h = $('e_dhint'), key = el.value, old = Number(el.dataset.rate) || 0;
+  if (!key || key === el.dataset.old) { h.innerHTML = ''; return; }
+  const v = recDateRate(key);
+  h.innerHTML = v ? `<div class="tiny">Kurs ham shu kunnikiga almashadi: ${old && old !== v ? fmt(old) + ' → ' : ''}<b>${fmt(v)}</b>. Foyda va hisobot qayta hisoblanadi.</div>`
+    : `<div class="hint bad">${keyToDmy(key)} uchun kurs yo'q. <a onclick="closeSheet();go('kurs');S.f.date='${key === today() ? '' : key}';render()">Kurs kiritish</a></div>`;
+}
 function recEditSheet(kind, r, t) {
   const x = recFind(kind, r, t);
   if (!x) return toast('Yozuv topilmadi. Ilovani yangilang.', true);
   let body = '';
+  const mv = (kind === 'olingan' || kind === 'sotilgan') && !!x.t; // sanasi o'zgaradigan yozuvlar
+  const nas = kind === 'sotilgan' ? saleNasiya(x) : null;
   if (kind === 'olingan') {
     const sold = x.status === 'Sotildi';
     body = `<label class="f">Brend<select id="e_brand" class="inp">${Array.from(new Set((S.d.brands || []).concat([x.brand]))).filter(Boolean).map(b => `<option ${b === x.brand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
@@ -902,8 +921,8 @@ function recEditSheet(kind, r, t) {
   } else {
     body = `${fIn('e_type', 'Xarajat turi', x.type)}${fCurMoney(x.cur, x.sum)}${fIn('e_note', 'Izoh', x.note)}`;
   }
-  openSheet(`<div class="h2">✎ ${REC_NAME[kind]}ni tahrirlash</div><div class="tiny">${dmy(x.t)}${hm(x.t) !== '00:00' ? ' ' + hm(x.t) : ''} · sana va kurs o'zgarmaydi${x.rate ? ' (kurs ' + fmt(x.rate) + ')' : ''}</div>
-    <div class="col" style="max-height:60vh;overflow:auto">${body}</div>
+  openSheet(`<div class="h2">✎ ${REC_NAME[kind]}ni tahrirlash</div><div class="tiny">${dmy(x.t)}${hm(x.t) !== '00:00' ? ' ' + hm(x.t) : ''}${mv ? '' : ' · sana va kurs o\'zgarmaydi'}${x.rate ? (mv ? ' · kurs ' + fmt(x.rate) : ' (kurs ' + fmt(x.rate) + ')') : ''}</div>
+    <div class="col" style="max-height:60vh;overflow:auto">${mv ? recDateRow(x) : ''}${body}${nas ? `<div class="tiny">Nasiyaga sotilgan: narx o'zgarsa, mijozning qarzi ham shunga mos o'zgaradi. Hozirgi qarz yozuvi: ${money(nas.sum, nas.cur)}.</div>` : ''}</div>
     <button class="btn gold" onclick="recSave('${kind}',${r},${t})">Saqlash</button>
     <button class="btn ghost" onclick="closeSheet()">Bekor qilish</button>`);
 }
@@ -921,10 +940,17 @@ async function recSave(kind, r, t) {
   else if (kind === 'nasiya' || kind === 'qarz') { d.amal = v('e_amal'); d.due = v('e_due') || ''; d.note = v('e_note'); }
   else { d.type = v('e_type').trim(); d.note = v('e_note'); if (!d.type) return toast('Xarajat turini yozing', true); }
   if (d.tel !== undefined) { if (d.tel.length === 12 && d.tel.indexOf('998') === 0) d.tel = d.tel.slice(3); if (d.tel && d.tel.length !== 9) return toast('Telefon raqami 9 xonali bo\'lsin', true); }
+  const de = $('e_date');
+  if (de && de.value !== de.dataset.old) {
+    if (!de.value) return toast('Sanani tanlang', true);
+    if (de.value > today()) return toast('Kelajak sanani tanlab bo\'lmaydi', true);
+    if (!recDateRate(de.value)) return toast(keyToDmy(de.value) + ' uchun kurs kiritilmagan', true);
+    d.date = de.value;
+  }
   try {
     const res = await call('editRecord', { kind, r, t, data: d });
     closeSheet();
-    toast(res.changed ? 'O\'zgartirildi ✅' : 'Hech narsa o\'zgarmadi');
+    toast(res.changed ? 'O\'zgartirildi ✅' + (res.debt ? ' · nasiya qarzi: ' + money(res.debt.sum, res.debt.cur) : '') + (res.moved ? ' · savatdagi yana ' + res.moved + ' ta telefon ham ko\'chdi' : '') : 'Hech narsa o\'zgarmadi');
     if (res.changed) afterRecChange();
   } catch (e) { toast(e.error, true); }
 }
@@ -1328,8 +1354,7 @@ function receiptFrom(s) {
   const rc = { no: first.r ? first.r - 2 : 0, t: s.t, brand: s.brand || buy.brand || '', model: s.model || buy.model || '', imei: s.imei, cond: buy.cond || '', mem: buy.mem || '', batt: buy.batt || '',
     price: s.cur === 'USD' ? Math.round(total * 100) / 100 : Math.round(total), cur: s.cur, rate: mixed ? s.rate : undefined, kurs: s.rate, client: s.to || '', tel: s.tel || '', down: 0, rest: 0, due: '' };
   if (cart.length > 1) rc.items = cart.map(x => { const b = buyOf(x); return { brand: x.brand || b.brand || '', model: x.model || b.model || '', imei: x.imei, cond: b.cond || '', mem: b.mem || '', batt: b.batt || '', price: x.price, cur: x.cur }; });
-  const moves = (S.d.nasiya && S.d.nasiya.moves) || [];
-  const m = moves.find(x => x.amal === 'Qarzga oldi' && Math.abs((x.t || 0) - (s.t || 0)) < 120000 && String(x.note || '').indexOf('IMEI …' + s.imei.slice(-4)) >= 0);
+  const m = saleNasiya(s);
   if (m) { rc.rest = m.sum; rc.down = Math.max(0, total - m.sum); rc.due = m.due ? dk(m.due) : ''; }
   return rc;
 }
@@ -1894,7 +1919,7 @@ function imeisIn(text) {
 }
 let SCAN = null;
 // zxing-wasm: ekrandagi chiziqli kod (Code128) va qutidagi kvadrat kod (DataMatrix) ni yaxshi o'qiydi
-const APP_VER = '12.22-a';
+const APP_VER = '12.22-b';
 function loadZx() {
   if (window._zxReady) return window._zxReady;
   const add = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.ZXingWASM ? ok() : no(new Error('skaner fayli buzuq')); sc.onerror = () => no(new Error('yuklanmadi: ' + src.split('/').slice(0, 3).join('/'))); document.head.appendChild(sc); });
