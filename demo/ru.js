@@ -112,7 +112,7 @@ window.RU_DICT = {
 "Bu telefon sotilgan. Xaridni o'chirish uchun avval uning sotuvini o'chiring.": "Этот телефон продан. Чтобы удалить покупку, сначала удалите его продажу.",
 "O'chirish": "Удалить",
 "Sotuv o'chirilsa, telefon omborga qaytadi. Nasiyaga sotilgan bo'lsa, uning qarzi ham o'chadi.": "Если удалить продажу, телефон вернётся на склад. Если продан в насию, долг тоже удалится.",
-"Summa": "Сумма", "Valyuta": "Валюта", "Telefon (+998)": "Телефон (+998)", "Brend": "Бренд", "Holati": "Состояние", "Model": "Модель",
+"Summa": "Сумма", "Valyuta": "Валюта", "Telefon (+998)": "Телефон (+998)", "Brend": "Бренд", "Holati": "Состояние", "Holati (A/U, B/U)": "Состояние (A/U, B/U)", "TELEFON OLISHDA YOZILADI": "ЗАПОЛНЯТЬ ПРИ ПОКУПКЕ", "Model": "Модель",
 "IMEI 2 (ixtiyoriy)": "IMEI 2 (необязательно)", "Xotira": "Память", "Batareya %": "Батарея %", "Kimdan": "От кого", "Izoh": "Примечание", "Kimga": "Кому",
 "Qarzga oldi": "Взял в долг", "Qarzini berdi": "Вернул долг", "Qaytim berildi": "Выдана сдача", "Qarz oldim": "Взял в долг", "Qarzni qaytardim": "Вернул долг", "Amal": "Действие",
 "To'lov muddati (ixtiyoriy)": "Срок оплаты (необязательно)", "Xarajat turi": "Вид расхода",
