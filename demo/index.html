@@ -100,6 +100,19 @@ nav.bar button.on{color:var(--gold);font-weight:800;background:var(--ink)}
 .vrow{display:flex;gap:10px;align-items:flex-start;font-size:14px;padding:4px 0;border-bottom:1px solid #F0ECE4}.vrow:last-of-type{border-bottom:0}.vd{flex:0 0 46px;font-weight:700;color:var(--mut);font-size:13px}.vd span{opacity:.6}
 @media print{body.printing>*{display:none!important}body.printing #app{display:block!important}body.printing #app>*{display:none!important}body.printing #app>#varaqaBox{display:flex!important;border:0;padding:0}body.printing{background:#fff!important}}
 .kv{display:flex;justify-content:space-between;gap:12px;font-size:14px}.kv span:first-child{color:var(--mut)}.kv span:last-child{font-weight:700;text-align:right}
+/* Kompyuter va planshetda to'liq ekran; keng oynada sahifa kengroq, yozuvlar o'sha kattalikda */
+.fsrow{display:flex;justify-content:flex-end;margin:-6px 0 -6px}
+.fsb{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line2);background:#fff;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink)}
+html.fs body{padding-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px))}
+html.fs .toast{top:calc(14px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px))}
+html.fs nav.bar{height:calc(76px + var(--tg-safe-area-inset-bottom,0px));padding-bottom:var(--tg-safe-area-inset-bottom,0px)}
+html.fs .duofull{padding-top:calc(18px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px))}
+html.keng #app{max-width:760px;padding-left:24px;padding-right:24px}
+html.keng nav.bar{left:50%;right:auto;width:640px;max-width:100%;transform:translateX(-50%);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0}
+html.keng .sheet-bg{align-items:center;padding:24px}
+html.fs.keng .sheet-bg{padding-top:calc(24px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px))}
+html.keng .sheet{max-width:640px;border-radius:24px;padding-bottom:18px}
+html.keng .duofull .in{max-width:640px}
 </style>
 </head>
 <body>
@@ -494,6 +507,32 @@ if (tg) {
   try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {}
   tg.BackButton.onClick(() => { if ($('duofull')) duoClose(); else if ($('sheetbg')) closeSheet(); else back(); });
 }
+// Kompyuter va planshetda to'liq ekran (Telegram 8.0+). Telefonda tugma chiqmaydi.
+// Planshet telefon bilan bir xil platforma nomini beradi, shuning uchun ekranning qisqa tomoni (600 px dan katta) bo'yicha ajratiladi
+const FS_PL = { tdesktop: 1, macos: 1, unigram: 1, weba: 1, webk: 1 };
+function fsOk() {
+  if (!tg || !tg.requestFullscreen || !tg.isVersionAtLeast || !tg.isVersionAtLeast('8.0')) return false;
+  const plan = Math.min(screen.width || 0, screen.height || 0) >= 600;
+  return !!FS_PL[tg.platform] || ((tg.platform === 'android' || tg.platform === 'ios') && plan);
+}
+function fsYangila() {
+  const on = !!(tg && tg.isFullscreen), d = document.documentElement;
+  d.classList.toggle('fs', on); d.classList.toggle('keng', window.innerWidth >= 760);
+  const app = $('app'); let b = app && app.querySelector('.fsrow');
+  if (!fsOk() || !S.d || !app) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.className = 'fsrow'; app.insertBefore(b, app.firstChild); }
+  const ic = on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+  b.innerHTML = `<button class="fsb" onclick="fsOzgar()" aria-label="${on ? 'Kichik oynaga qaytish' : "To'liq ekran"}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1C1A17" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ic}</svg><span>${on ? 'Kichik oyna' : "To'liq ekran"}</span></button>`;
+}
+function fsOzgar() { try { if (tg.isFullscreen) tg.exitFullscreen(); else tg.requestFullscreen(); } catch (e) {} }
+if (tg && tg.onEvent) {
+  try {
+    tg.onEvent('fullscreenChanged', fsYangila);
+    tg.onEvent('fullscreenFailed', (e) => { if (e && e.error === 'UNSUPPORTED') toast("Bu Telegram'da to'liq ekran yo'q. Telegram'ni yangilang", true); fsYangila(); });
+    tg.onEvent('safeAreaChanged', fsYangila); tg.onEvent('contentSafeAreaChanged', fsYangila);
+  } catch (e) {}
+}
+window.addEventListener('resize', fsYangila);
 // Telefon bosh ekraniga yorliq (Telegram 8.0+)
 let HS = 'unknown';
 const hsOk = () => !!(tg && tg.addToHomeScreen && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0'));
@@ -692,6 +731,7 @@ function render() {
   const fn = SCREENS[sc] || SCREENS.home;
   app.innerHTML = fn(par());
   renderNav();
+  fsYangila();
   if (tg) { if (S.stack.length > 1) tg.BackButton.show(); else tg.BackButton.hide(); }
   const after = AFTER[sc]; if (after) after(par());
   if (DRAFT_SCREENS.indexOf(sc) >= 0) saveDraft();
