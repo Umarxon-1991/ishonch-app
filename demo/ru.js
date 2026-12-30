@@ -424,5 +424,10 @@ window.RU_DICT = {
 "Qidirish: IMEI (3 raqam), model": "Поиск: IMEI (3 цифры), модель", "Sotilgan narxi,": "Цена продажи,", "Dollar": "Доллар",
 // alohida so'zlar (qo'shma matnlar uchun)
 "telefon": "телефон", "telefonlar": "телефоны", "xato": "ошибка", "harakat": "движение", "boshqa": "другой", "mijoz": "клиент", "nasiya": "насия", "qarz": "долг", "kurs": "курс", "chek": "чек", "Chek ›": "Чек ›",
-"kiritish": "ввод", "sotish": "продажа", "olish": "покупка", "ombor": "склад", "Bosh": "Главная", "dan": "с", "ism": "имя", "tel": "тел.", "obuna": "подписка", "eslatma": "напоминание"
+"kiritish": "ввод", "sotish": "продажа", "olish": "покупка", "ombor": "склад", "Bosh": "Главная", "dan": "с", "ism": "имя", "tel": "тел.", "obuna": "подписка", "eslatma": "напоминание",
+// ── kompyuter va yotiq planshet: chap menyu va keng Bugun ──
+"To'liq ekran": "Полный экран", "Kichik oyna": "Маленькое окно", "Kichik oynaga qaytish": "Вернуть маленькое окно",
+"Oxirgi 7 kunlik sof foyda": "Чистая прибыль за 7 дней", "Shu oyda eng ko'p sotilgan": "Больше всего продано в этом месяце", "Bu oyda hali sotuv yo'q": "В этом месяце продаж пока нет",
+"Telefon oldim": "Купил телефон", "Turi": "Тип", "Nima": "Что", "Vaqti": "Время", "Muddati o'tgan nasiyalar": "Просроченные насии", "Muddati o'tgan nasiya yo'q": "Просроченных насий нет",
+"Hammasini ko'rish": "Показать все", "ta yozuv": "записей",
 };
